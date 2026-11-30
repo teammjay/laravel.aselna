@@ -207,6 +207,11 @@ class ProcessFeedGenerationJob implements ShouldQueue
                     break;
             }
 
+            // OdeMobile only: extra last column carrying the product's sub category
+            if ($this->isOdeMobileStore()) {
+                $this->columns[] = 'custom_label_5';
+            }
+
             $this->current_file_index = 1;
             $this->directory = public_path($this->feedFolder . '/' . $this->store_id);
             // ensure directory exists
@@ -628,6 +633,28 @@ class ProcessFeedGenerationJob implements ShouldQueue
         }
         $path = array_reverse($path);
         return $path[1] ?? $path[0];
+    }
+
+    /**
+     * Sub category = the category directly below the main product type.
+     * e.g. Consumer Electronics Accessories > Armbands > Armband  =>  Armband
+     * Empty when the product type sits at the main level or above.
+     */
+    private function getSubProductTypeName($category)
+    {
+        if (!$category) return '';
+        $path = [];
+        while ($category) {
+            $path[] = $category->name;
+            $category = $category->parent;
+        }
+        $path = array_reverse($path);
+        return $path[2] ?? '';
+    }
+
+    private function isOdeMobileStore()
+    {
+        return str_contains(strtolower($this->storeDetail->name ?? ''), 'odemobile');
     }
 
     private function isNevaWirelessStore()
@@ -1149,6 +1176,7 @@ class ProcessFeedGenerationJob implements ShouldQueue
                         $typeDetail = $this->getProductTypeWithParents($itemDetail->product->product_type);
                         $product_type = $this->getCategoryPath($typeDetail);
                         $main_product_type = $this->getMainProductTypeName($typeDetail);
+                        $sub_product_type = $this->getSubProductTypeName($typeDetail);
 
                         // main image first, then the rest in the product image sort_order
                         $listingItemImages = ListingItemProductImage::select('listing_item_product_images.*')
@@ -1305,7 +1333,7 @@ class ProcessFeedGenerationJob implements ShouldQueue
                                     $upcCode = $listitem->sku;
                                 }
                                 if (strtolower($feed_type) == 'meta') {
-                                    fputcsv($this->fileHandle, $this->metaRow([
+                                    $row = $this->metaRow([
                                         'id' => $item_detail->sku,
                                         'title' => $productTitle,
                                         'description' => $final_description,
@@ -1328,9 +1356,9 @@ class ProcessFeedGenerationJob implements ShouldQueue
                                         'custom_label_3' => $custom_label_3,
                                         'device_tag' => $device_tag,
                                         'custom_label_4' => (isset($itemDetail->product->product_sku)) ? $itemDetail->product->product_sku : '',
-                                    ]));
+                                    ]);
                                 } else {
-                                    fputcsv($this->fileHandle, [
+                                    $row = [
                                         $item_detail->sku,
                                         $productTitle,
                                         $final_description,
@@ -1359,8 +1387,15 @@ class ProcessFeedGenerationJob implements ShouldQueue
                                         $custom_label_3,
                                         (isset($itemDetail->product->product_sku)) ? $itemDetail->product->product_sku : '',
                                         $prodDetail
-                                    ]);
+                                    ];
                                 }
+
+                                // OdeMobile only: custom_label_5 (last column) carries the sub category
+                                if ($this->isOdeMobileStore()) {
+                                    $row[] = $sub_product_type;
+                                }
+
+                                fputcsv($this->fileHandle, $row);
 
                                 $this->rowsInCurrentFile++;
 
