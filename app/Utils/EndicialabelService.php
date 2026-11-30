@@ -378,7 +378,12 @@ class EndicialabelService
 
         //if ($shipmentDetails['dimensions'] && ($shipmentDetails['MailpieceShape'] == 'Flat' || $shipmentDetails['MailpieceShape'] == 'Parcel')) {
         //}
-        if (!empty($shipmentDetails['dimensions']) && (($shipmentDetails['MailpieceShape'] ?? '') != 'Letter')) {
+        $mailpieceShape = (string) ($shipmentDetails['MailpieceShape'] ?? '');
+        // Priority Mail Flat Rate Envelope is priced by envelope type, so Endicia must not receive MailpieceDimensions.
+        $isPriorityFlatRateEnvelope = strcasecmp((string) ($shipmentDetails['MailClass'] ?? ''), 'Priority') === 0
+            && strcasecmp($mailpieceShape, 'FlatRateEnvelope') === 0;
+
+        if (!empty($shipmentDetails['dimensions']) && $mailpieceShape != 'Letter' && !$isPriorityFlatRateEnvelope) {
             $dimensions = $labelRequest->addChild('MailpieceDimensions');
             $this->addSafeChild($dimensions, 'Length', $shipmentDetails['dimensions']['length'] ?? null);
             $this->addSafeChild($dimensions, 'Width', $shipmentDetails['dimensions']['width'] ?? null);
