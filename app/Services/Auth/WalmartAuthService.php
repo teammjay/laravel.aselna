@@ -7,6 +7,7 @@ use App\Utils\FileUtility;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Psr7\Utils;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use GuzzleHttp\Psr7\Request;
 
@@ -25,12 +26,53 @@ class WalmartAuthService
         $this->endpoint = env('WALMART_API_ENDPOINT');
     }
 
+    /**
+     * Returns a cached access token for these credentials, requesting a new one only when the
+     * cached token is missing or about to expire. Requesting a token on every API call gets the
+     * token endpoint throttled during bulk jobs, and a failed token request then looks like
+     * an empty API response to callers.
+     */
     public function authenticate()
+    {
+        $cacheKey = $this->tokenCacheKey();
+
+        $cachedToken = Cache::get($cacheKey);
+        if (!empty($cachedToken)) {
+            return $cachedToken;
+        }
+
+        $data = $this->requestAccessToken();
+        $accessToken = $data['access_token'] ?? null;
+
+        if (empty($accessToken)) {
+            return null;
+        }
+
+        // Walmart tokens live 900s; expire our copy a minute early so a token is never used right at its expiry.
+        $expiresIn = (int) ($data['expires_in'] ?? 900);
+        Cache::put($cacheKey, $accessToken, max($expiresIn - 60, 60));
+
+        return $accessToken;
+    }
+
+    /**
+     * Drops the cached token, e.g. after Walmart rejects it with a 401, so the next call fetches a fresh one.
+     */
+    public function forgetAccessToken(): void
+    {
+        Cache::forget($this->tokenCacheKey());
+    }
+
+    private function tokenCacheKey(): string
+    {
+        return 'walmart_access_token:' . sha1($this->endpoint . '|' . $this->clientId . '|' . $this->clientSecret);
+    }
+
+    private function requestAccessToken(): ?array
     {
         try {
             Log::info('Authenticating Walmart');
             Log::info('Client ID: ' . $this->clientId);
-            Log::info('Client Secret: ' . $this->clientSecret);
             Log::info('Endpoint: ' . $this->endpoint);
             $headers = [
                 'Content-Type' => 'application/x-www-form-urlencoded',
@@ -55,7 +97,7 @@ class WalmartAuthService
 
             $data = json_decode($res->getBody(), true);
 
-            return $data['access_token'];
+            return is_array($data) ? $data : null;
         }catch (\Throwable $e) {
 
             CriticalErrorService::report('Walmart Authentication Failed', [
@@ -66,6 +108,7 @@ class WalmartAuthService
 
             Log::error('Error: ' . $e->getMessage());
 
+            return null;
         }
     }
 
@@ -417,6 +460,67 @@ class WalmartAuthService
                 'message' => $e->getMessage()
             ];
         }
+    }
+
+    /**
+     * Looks up one of this seller's items by SKU (GET /v3/items/{sku}).
+     *
+     * Unlike getItemSearch (a Walmart catalog search by UPC, not limited to this seller), this
+     * answers "does this seller have this SKU on Walmart". The result keeps "not found" separate
+     * from "the request failed", so callers never treat an API error as a missing item:
+     *   ['found' => true,  'item' => [...ItemResponse row...]]
+     *   ['found' => false]                       Walmart has no item with this SKU for the seller
+     *   ['error' => '...', 'status' => int|null] token or HTTP failure; the result is unknown
+     *
+     * https://developer.walmart.com/us-marketplace/reference/getanitem
+     */
+    public function getItemBySku(string $sku, bool $retryOnUnauthorized = true): array
+    {
+        $accessToken = $this->authenticate();
+        if (!$accessToken) {
+            return ['error' => 'Failed to retrieve Walmart API token', 'status' => null];
+        }
+
+        try {
+            $response = $this->client->get($this->endpoint . '/items/' . rawurlencode($sku), [
+                'verify' => false,
+                'http_errors' => false,
+                'headers' => [
+                    'WM_SEC.ACCESS_TOKEN' => $accessToken,
+                    'Accept' => 'application/json',
+                    'WM_SVC.NAME' => 'Walmart Marketplace',
+                    'WM_QOS.CORRELATION_ID' => uniqid(),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            return ['error' => $e->getMessage(), 'status' => null];
+        }
+
+        $status = $response->getStatusCode();
+        $body = json_decode((string) $response->getBody(), true);
+
+        if ($status === 401 && $retryOnUnauthorized) {
+            $this->forgetAccessToken();
+            return $this->getItemBySku($sku, false);
+        }
+
+        if ($status === 404) {
+            return ['found' => false];
+        }
+
+        if ($status !== 200) {
+            $message = $body['errors'][0]['description'] ?? $body['errors'][0]['code'] ?? ('HTTP ' . $status);
+            return ['error' => $message, 'status' => $status];
+        }
+
+        $items = $body['ItemResponse'] ?? [];
+        foreach ($items as $item) {
+            if (isset($item['sku']) && strcasecmp($item['sku'], $sku) === 0) {
+                return ['found' => true, 'item' => $item];
+            }
+        }
+
+        return ['found' => false];
     }
 
     public function fetchStoreCategories($feedType, $version)
