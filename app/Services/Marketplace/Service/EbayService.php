@@ -1473,10 +1473,9 @@ class EbayService implements MarketplaceServiceInterface
                 'created_by' => $created_by
             );
 
-            $newFeed = ListingFeed::updateOrCreate([
-                'listing_id' => $listingId,
-                'feed_type' => FeedTypes::RESUBMIT
-            ], $feedData);
+            // Always a new row: reusing the listing's RESUBMIT row would reset the feed
+            // currently being processed (when a resubmit result triggers another resubmit) back to CREATED.
+            $newFeed = ListingFeed::create($feedData);
 
             $this->generateCreateFeed($listingInfo, $newFeed->id, $skuFilter);
 
