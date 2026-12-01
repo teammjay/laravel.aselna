@@ -1249,10 +1249,9 @@ class WalmartService implements MarketplaceServiceInterface
                     'created_by' => $created_by
                 );
 
-                $newFeed = ListingFeed::updateOrCreate([
-                    'listing_id' => $listingId,
-                    'feed_type' => FeedTypes::RESUBMIT
-                ], $feedData);
+                // Always a new row: reusing the listing's previous RESUBMIT row would reset
+                // an already processed feed back to CREATED on the dashboard.
+                $newFeed = ListingFeed::create($feedData);
 
                 $xmlContent = $this->generateCreateFeed($listingInfo, $listingId, $skuFilter);
 

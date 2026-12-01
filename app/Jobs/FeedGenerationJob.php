@@ -59,17 +59,19 @@ class FeedGenerationJob implements ShouldQueue
 
             Log::info('Generating Feed Starts');
             $created_by = auth()->user()->name ?? 'admin';
-            $feedData = array(
-                'listing_id' => $this->listingId,
-                'status' => FeedStatus::CREATED,
-                'feed_type' => $listingInfo->feed_type,
-                'store_id' => $listingInfo->store_id,
-                'created_by' => $created_by
-            );
-            $feedInfo = ListingFeed::updateOrCreate([
+            $feedInfo = ListingFeed::firstOrNew([
                 'listing_id' => $this->listingId,
                 'feed_type' => $listingInfo->feed_type
-            ], $feedData);
+            ]);
+            // Regenerating an existing feed only refreshes its file; keep the status it already has.
+            if (!$feedInfo->exists) {
+                $feedInfo->status = FeedStatus::CREATED;
+            }
+            $feedInfo->fill([
+                'store_id' => $listingInfo->store_id,
+                'created_by' => $created_by
+            ]);
+            $feedInfo->save();
             Log::info("get_current_user() : " . get_current_user());
             Log::info('Feed Data Updated' . json_encode($feedInfo));
 
