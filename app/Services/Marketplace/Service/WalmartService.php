@@ -398,18 +398,29 @@ class WalmartService implements MarketplaceServiceInterface
         /* counting based on store sku - only the create feed decides whether the listing's items are live */
         $listing_items = $isCreateFeed ? ListingItemLink::select('item_id')->where('listing_id', $listingId)->get() : [];
         if (count($listing_items ?? []) > 0) {
+            $itemResults = $this->getItemResults($itemStatuses);
             $successCnt = $failCnt = 0;
             foreach ($listing_items as $item) {
 
                 $listingItem = ListingItem::findOrFail($item->item_id);
-                if ($listingItem->store_sku != '') {
-                    $listingItem->update([
-                        'sync_status' => ListingSyncStatus::Synchronized
-                    ]);
+                $result = $itemResults[$listingItem->sku] ?? null;
+                // A relisted item keeps the store_sku of its earlier listing, so store_sku alone would
+                // report an item Walmart just rejected as live. An error in this feed wins.
+                $failedInFeed = $result !== null && !$result['success'];
+
+                if ($listingItem->store_sku != '' && !$failedInFeed) {
+                    $updates = ['sync_status' => ListingSyncStatus::Synchronized];
+                    if ($result !== null) {
+                        $updates['sync_message'] = null;
+                    }
+                    $listingItem->update($updates);
                     $successCnt++;
                 } else {
                     $listingItem->update([
-                        'sync_status' => ListingSyncStatus::Unsynchronize
+                        'sync_status' => ListingSyncStatus::Unsynchronize,
+                        'sync_message' => !empty($result['errors'])
+                            ? mb_substr(implode("\n", $result['errors']), 0, 2000)
+                            : 'Walmart did not create the item (no item id returned).',
                     ]);
                     $failCnt++;
                 }
@@ -431,6 +442,28 @@ class WalmartService implements MarketplaceServiceInterface
         }
 
         return 'result-feeds/walmart/' . $feedInfo->id . '.json';
+    }
+
+    /**
+     * Per-SKU outcome of a feed: ['success' => bool, 'errors' => string[]].
+     */
+    private function getItemResults(array $itemStatuses): array
+    {
+        $results = [];
+        foreach ($itemStatuses as $item) {
+            if (empty($item['sku'])) {
+                continue;
+            }
+            $errors = [];
+            foreach ($item['ingestionErrors']['ingestionError'] ?? [] as $error) {
+                $errors[] = $error['description'] ?? ($error['code'] ?? 'Unknown error');
+            }
+            $results[$item['sku']] = [
+                'success' => ($item['ingestionStatus'] ?? '') === 'SUCCESS',
+                'errors' => $errors,
+            ];
+        }
+        return $results;
     }
 
     private function generateCreateFeed($listingInfo, $identifier, $skuFilter = [])
@@ -578,6 +611,7 @@ class WalmartService implements MarketplaceServiceInterface
                     ->get();
 
                 $specifications = $this->getProductSpecifications($listingItem);
+                $missingRequired = [];
 
                 foreach ($requirements as $requirement) {
                     $attrName = $requirement->key_value;
@@ -627,7 +661,15 @@ class WalmartService implements MarketplaceServiceInterface
                         if ($attrName == 'smallPartsWarnings') {
                             data_set($visibleAttributes, 'smallPartsWarnings', [$value]);
                         }
+                    } elseif (!$requirement->is_common) {
+                        $missingRequired[] = $requirement->type === 'column' ? $requirement->column : $attrName;
                     }
+                }
+
+                // Walmart rejects the item without these; say so on the item instead of failing silently.
+                if (!empty($missingRequired)) {
+                    Log::warning('Walmart feed ' . $identifier . ': ' . $item->sku . ' is missing required ' . implode(', ', $missingRequired));
+                    $item->update(['sync_message' => 'Missing required Walmart specification(s): ' . implode(', ', array_unique($missingRequired))]);
                 }
 
                 if (in_array('compatibleModels', $requiredAttributes)) $visibleAttributes['compatibleModels'] = $compatibleDevices;
