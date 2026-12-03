@@ -748,6 +748,29 @@
         </div>
     </div>
 
+    <div class="modal fade" id="relistModal" tabindex="-1" role="dialog" aria-labelledby="relistModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="relistModalLabel">Relist: resolve listing errors</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted mb-3" id="relistSummary"></p>
+                    <div id="relistIssues"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-default" id="relistRecheck"><i class="fas fa-sync-alt"></i> Re-check</button>
+                    <button type="button" class="btn btn-outline-danger" id="relistAnyway">Relist anyway</button>
+                    <button type="button" class="btn btn-primary" id="relistConfirm" disabled>Relist</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <button class="btn btn-secondary" id="goDownBtn"><i class="fa fa-arrow-circle-down"></i> </button>
 @stop
 
@@ -1129,34 +1152,180 @@
 
 
 
-        $(document).on('click', '#re_list', function() {
-            let selected_list = [];
-            let selected_sku = [];
-            $('input[name="listing_item[]"]:checked').each(function () {
-                selected_list.push($(this).val());
-                selected_sku.push($(this).data('sku'));
-            });
+        // Relist: check the selected items against the marketplace's required specifications first, and
+        // let the user fill in what is missing before the feed is generated.
+        let relistSelection = {list: [], sku: []};
 
+        function escapeHtml(value) {
+            return $('<div>').text(value == null ? '' : String(value)).html();
+        }
+
+        function submitRelist() {
             $.ajax({
-                url: "{{ url('listing/relist') }}",
+                url: "{{ route('listing.relist') }}",
                 type: 'POST',
                 data: {
-                    selected_list:selected_list,
-                    selected_sku:selected_sku,
+                    selected_list: relistSelection.list,
+                    selected_sku: relistSelection.sku,
                     "_token": "{{ csrf_token() }}"
                 },
                 success: function (response) {
-                    // If success, remove the user row from the table
                     if (response.success) {
+                        $('#relistModal').modal('hide');
                         alert('Re-list successfully');
                         location.reload();
+                    } else {
+                        alert(response.message || 'Re-list failed.');
                     }
                 },
                 error: function (xhr) {
-                    // Handle error response
-                    alert('Error: ' + xhr.responseJSON.error);
+                    alert('Error: ' + (xhr.responseJSON && xhr.responseJSON.error ? xhr.responseJSON.error : xhr.statusText));
                 }
             });
+        }
+
+        function renderRelistIssues(response) {
+            let $wrap = $('#relistIssues').empty();
+
+            if (!response.products.length) {
+                $('#relistSummary').html('<span class="text-success"><i class="fas fa-check-circle"></i> All ' + response.checked + ' product(s) have the required data. Ready to relist.</span>');
+                $('#relistConfirm').prop('disabled', false);
+                $('#relistAnyway').hide();
+                return;
+            }
+
+            $('#relistSummary').html(
+                '<span class="text-danger"><i class="fas fa-exclamation-triangle"></i> ' + response.products.length + ' of ' + response.checked +
+                ' product(s) are missing data the marketplace requires (' + response.issue_count + ' issue(s)).</span> ' +
+                'Fill in the values and click <b>Save</b>, or use <b>Resolve</b> to fix them on the product. Items relisted with errors will be rejected by the marketplace.'
+            );
+            $('#relistConfirm').prop('disabled', true);
+            $('#relistAnyway').show();
+
+            response.products.forEach(function (product) {
+                let skus = product.skus.slice(0, 5).map(escapeHtml).join(', ') + (product.skus.length > 5 ? ' +' + (product.skus.length - 5) + ' more' : '');
+                let $card = $(
+                    '<div class="card card-outline card-danger relist-product mb-3">' +
+                        '<div class="card-header">' +
+                            '<h3 class="card-title" style="white-space:normal;">' +
+                                '<b>' + escapeHtml(product.product_sku) + '</b> &middot; ' + escapeHtml(product.title) +
+                                '<br><small class="text-muted">' + escapeHtml(product.store_name) +
+                                (product.category_name ? ' &middot; ' + escapeHtml(product.category_name) : '') +
+                                ' &middot; SKU: ' + skus + '</small>' +
+                            '</h3>' +
+                            '<div class="card-tools"><span class="badge badge-danger">' + product.issue_count + ' error(s)</span></div>' +
+                        '</div>' +
+                        '<div class="card-body p-2 table-responsive"></div>' +
+                        '<div class="card-footer text-right"></div>' +
+                    '</div>'
+                );
+                $card.data('product', product);
+                $card.find('.card-body').html(product.issues_html);
+                if ($card.find('.specification').length) {
+                    $card.find('.card-footer').html('<button type="button" class="btn btn-primary btn-sm relist-save-spec"><i class="fas fa-save"></i> Save</button>');
+                } else {
+                    $card.find('.card-footer').remove();
+                }
+                $wrap.append($card);
+            });
+
+            $wrap.find('.specification-select').select2({width: '100%', dropdownParent: $('#relistModal')});
+            $wrap.find('td').css('white-space', 'normal');
+        }
+
+        function validateRelist() {
+            $.ajax({
+                url: "{{ route('listing.relist.validate') }}",
+                type: 'POST',
+                data: {
+                    selected_list: relistSelection.list,
+                    "_token": "{{ csrf_token() }}"
+                },
+                success: function (response) {
+                    if (!response.success) {
+                        alert(response.message || 'Could not check the selected items.');
+                        return;
+                    }
+                    if (!response.products.length && !$('#relistModal').hasClass('show')) {
+                        // Nothing to fix: relist straight away, as before.
+                        submitRelist();
+                        return;
+                    }
+                    renderRelistIssues(response);
+                    $('#relistModal').modal('show');
+                },
+                error: function (xhr) {
+                    alert('Error: ' + (xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : xhr.statusText));
+                }
+            });
+        }
+
+        $(document).on('click', '#re_list', function() {
+            relistSelection = {list: [], sku: []};
+            $('input[name="listing_item[]"]:checked').each(function () {
+                relistSelection.list.push($(this).val());
+                relistSelection.sku.push($(this).data('sku'));
+            });
+            if (!relistSelection.list.length) {
+                alert('Please select at least one listing item.');
+                return;
+            }
+            validateRelist();
+        });
+
+        $(document).on('click', '#relistRecheck', validateRelist);
+        $(document).on('click', '#relistConfirm', submitRelist);
+        $(document).on('click', '#relistAnyway', function () {
+            if (confirm('Some items are still missing required data and will most likely be rejected. Relist anyway?')) {
+                submitRelist();
+            }
+        });
+
+        $(document).on('click', '.relist-save-spec', function () {
+            let $card = $(this).closest('.relist-product');
+            let product = $card.data('product');
+            let specifications = [];
+            let specifications_values = [];
+            $card.find('.specification').each(function () {
+                specifications.push($(this).val());
+            });
+            $card.find('.specification_value').each(function () {
+                specifications_values.push($(this).val());
+            });
+
+            if (!specifications_values.some(function (v) { return v !== null && String(v).trim() !== ''; })) {
+                alert('Please fill in at least one value.');
+                return;
+            }
+
+            $.ajax({
+                url: "{{ route('catalog.updateproductspecification') }}",
+                type: 'POST',
+                data: {
+                    product_ids: [product.product_id],
+                    category_ids: [product.category_id],
+                    store_id: product.store_id,
+                    specifications: specifications,
+                    specifications_values: specifications_values,
+                    "_token": "{{ csrf_token() }}"
+                },
+                success: function (response) {
+                    if (response.success) {
+                        validateRelist();
+                    } else {
+                        alert(response.errors || 'Could not save the specifications.');
+                    }
+                },
+                error: function (xhr) {
+                    alert('Error: ' + xhr.statusText);
+                }
+            });
+        });
+
+        // Show the marketplace's message for an item (failed feed, missing specification, ...)
+        $(document).on('click', '.sync-message', function (e) {
+            e.stopPropagation();
+            alert($(this).data('message'));
         });
 
         document.getElementById("resetForm").addEventListener("click", function () {

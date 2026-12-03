@@ -198,7 +198,10 @@ class ListingController extends Controller
                 "status" => ListingStatus::getListingStatusName($product->status),
                 "product_size" => (!empty((array)$product->storeProduct) && !empty((array)$product->storeProduct->product)) ? $product->storeProduct->product->dimensions_width : '',
                 "product_color" => (isset($product->storeProduct->product) && !empty((array)$product->storeProduct->product->color) && !empty((array)$product->storeProduct->product->color)) ? $product->storeProduct->product->color->name : '',
-                "sync_status" => ListingSyncStatus::getListingSyncStatusName($product->sync_status),
+                "sync_status" => ListingSyncStatus::getListingSyncStatusName($product->sync_status)
+                    . (!empty($product->sync_message)
+                        ? ' <i class="fas fa-exclamation-circle text-danger sync-message" style="cursor:pointer" title="' . e($product->sync_message) . '" data-message="' . e($product->sync_message) . '"></i>'
+                        : ''),
                 "generation_type_name" => (!empty($product->generationType)) ? $product->generationType->name : '',
                 "price" => $product->price,
                 "qty" => $product->quantity,
@@ -5746,6 +5749,83 @@ class ListingController extends Controller
         return response()->json([
             'error' => true,
             'message' => 'Something went wrong! Please try again!'
+        ]);
+    }
+
+    /**
+     * Check the selected items against the marketplace's listing requirements before relisting.
+     *
+     * Relist reuses the existing listing items and goes straight to feed generation, so a product whose
+     * title / category / required specifications changed after it was first listed would otherwise be
+     * pushed with the required specifications missing. Returns one entry per store product that has issues,
+     * with the same issue table the listing create screen uses so the values can be filled in place.
+     */
+    public function reListValidate(Request $request)
+    {
+        $selected = (array) $request->input('selected_list', []);
+        if (empty($selected)) {
+            return response()->json(['success' => false, 'message' => 'No items selected.']);
+        }
+
+        $items = ListingItem::with(['storeProduct.product', 'storeProduct.store.storeType', 'storeProduct.StoreTypeCategory'])
+            ->whereIn('id', $selected)
+            ->get();
+
+        $products = [];
+        foreach ($items as $item) {
+            $storeProduct = $item->storeProduct;
+            if (!$storeProduct || !$storeProduct->store || !$storeProduct->store->storeType) {
+                continue;
+            }
+
+            // Several listing items (devices / carriers) share one store product: validate it once.
+            if (isset($products[$storeProduct->id])) {
+                $products[$storeProduct->id]['skus'][] = $item->sku;
+                continue;
+            }
+
+            $store = $storeProduct->store;
+            $category = $storeProduct->StoreTypeCategory;
+
+            if (!$category) {
+                $issues = [['title' => 'No channel category is set for this product in store ' . $store->name]];
+            } else {
+                $categoryCode = $store->storeType->name === 'Amazon' ? $category->marketplace_code : $category->store_type_code;
+                $issues = array_values(ListingUtility::validate($categoryCode, $storeProduct->product_id, $store->storeType->id));
+            }
+
+            $products[$storeProduct->id] = [
+                'product_id' => $storeProduct->product_id,
+                'product_sku' => $storeProduct->product->product_sku ?? '',
+                'title' => $item->title,
+                'store_id' => $store->id,
+                'store_name' => $store->name . ' - ' . $store->storeType->name,
+                'category_id' => $category->id ?? null,
+                'category_name' => $category->name ?? '',
+                'skus' => [$item->sku],
+                'issue_count' => count($issues),
+                'issues' => $issues,
+            ];
+        }
+
+        $withIssues = [];
+        foreach ($products as $product) {
+            if ($product['issue_count'] === 0) {
+                continue;
+            }
+            $product['issues_html'] = view('listing.error_tables', [
+                'issues' => $product['issues'],
+                'product' => (object) ['product_id' => $product['product_id']],
+            ])->render();
+            unset($product['issues']);
+            $withIssues[] = $product;
+        }
+
+        return response()->json([
+            'success' => true,
+            'checked' => count($products),
+            'issue_count' => array_sum(array_column($withIssues, 'issue_count')),
+            'products' => $withIssues,
         ]);
     }
 

@@ -174,6 +174,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/listing/updateallstoreproduct', 'updateAllStoreProduct')->name('listing.updateallstoreproduct');
         Route::post('/listing/endlist', 'endList')->name('listing.endlist');
         Route::post('/listing/relist', 'reList')->name('listing.relist');
+        Route::post('/listing/relist/validate', 'reListValidate')->name('listing.relist.validate');
         Route::post('/listing/checkupcexist', 'checkUpcExist')->name('listing.checkupcexist');
         Route::post('/listing/getstoremanufacturer', 'getStoreManufacturer')->name('listing.getstoremanufacturer');
         Route::post('/listing/getdeviceseries', 'getDeviceSeries')->name('listing.getdeviceseries');
