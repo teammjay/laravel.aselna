@@ -238,6 +238,7 @@ class Navigationutility
 
                 $links = StoreNavigationPage::where('store_id', $store_id)
                     ->where('page_type', WebStorePageType::PRODUCT_TYPE)
+                    ->whereNotNull('url_path')
                     ->whereIn('product_type_id', $productTypes->pluck('id'))
                     ->get();
 
