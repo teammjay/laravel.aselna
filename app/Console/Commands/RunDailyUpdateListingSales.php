@@ -2,9 +2,8 @@
 
 namespace App\Console\Commands;
 
-use Database\Seeders\UpdateListingItemSalesSeeder;
+use App\Jobs\UpdateListingItemSalesJob;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Artisan;
 
 class RunDailyUpdateListingSales extends Command
 {
@@ -20,15 +19,15 @@ class RunDailyUpdateListingSales extends Command
      *
      * @var string
      */
-    protected $description = 'Run UpdateListingItemSalesSeeder daily';
+    protected $description = 'Recalculate listing item sales count now (runs UpdateListingItemSalesJob synchronously)';
 
     /**
      * Execute the console command.
      */
     public function handle()
     {
-        (new UpdateListingItemSalesSeeder())->run();
+        UpdateListingItemSalesJob::dispatchSync();
 
-        $this->info('UpdateListingItemSalesSeeder executed.');
+        $this->info('UpdateListingItemSalesJob executed.');
     }
 }

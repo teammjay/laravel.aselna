@@ -28,13 +28,13 @@ class ScheduledCronJobsSeeder extends Seeder
             ],
             [
                 'name' => 'Daily Update Listing Sales',
-                'class_name' => null,
-                'command' => 'app:run-daily-update-listing-sales',
+                'class_name' => 'App\Jobs\UpdateListingItemSalesJob',
+                'command' => null,
                 'cron_expression' => '0 */4 * * *', // every 4 hours
                 'parameters' => null,
                 'store_type' => null,
                 'is_active' => true,
-                'type' => 'command',
+                'type' => 'job',
                 'description' => 'Update listing sales data every 4 hours',
             ],
 
