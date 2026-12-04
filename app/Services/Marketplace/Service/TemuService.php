@@ -4,6 +4,7 @@ namespace App\Services\Marketplace\Service;
 
 use App\Constants\FeedStatus;
 use App\Constants\FeedTypes;
+use App\Constants\OrderOperationStatus;
 use App\Constants\OrderStatus;
 use App\Constants\OrderSyncronisationType;
 use App\Constants\WeightUnit;
@@ -13,6 +14,7 @@ use App\Models\ListingItem;
 use App\Models\ListingItemLink;
 use App\Models\ListingItemProductImage;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\OrderSynchronization;
 use App\Models\ProductSpecification;
 use App\Models\ProductSpecificationInfo;
@@ -664,7 +666,7 @@ class TemuService implements MarketplaceServiceInterface
                     }
 
                     $orderItems = [];
-                    foreach ($mainOrderOperation->order->orderItem as $item) {
+                    foreach ($orderOperation->order->orderItem as $item) {
                         $orderItems[] = [
                             'parentOrderSn' => $orderId,
                             'orderSn' => $item->store_sku,
@@ -697,6 +699,19 @@ class TemuService implements MarketplaceServiceInterface
                             'method' => __METHOD__
                         ], ['order_id' => $orderId, 'tracking_number' => $trackingNumber, 'response' => $response]);
                         return false;
+                    }
+
+                    $orderOperation->update(['status' => OrderOperationStatus::MarkAsShipped, 'ship_date' => now()]);
+                    if (isset($orderOperation->order_id)) {
+                        $order = Order::findOrFail($orderOperation->order_id);
+                        $order->update(['order_status' => OrderStatus::Shipped]);
+                    }
+
+                    if (isset($orderOperation->order->orderItem)) {
+                        foreach ($orderOperation->order->orderItem as $o_item) {
+                            $orderItem = OrderItem::findOrFail($o_item->id);
+                            $orderItem->update(['shipped_quantity' => $o_item->quantity]);
+                        }
                     }
 
                     return true;
