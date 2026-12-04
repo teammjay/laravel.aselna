@@ -71,16 +71,15 @@ class DeviceCarrierSyncJob implements ShouldQueue
         if (Carrier::where('id', $deviceCarrier->carrier_id)->doesntExist()) {
             return;
         }
-        DeviceCarrier::updateOrCreate(
+        // Match on the device/carrier pair, not the legacy id: a pair created in Aselna
+        // has its own UUID, and matching on id inserted a second row for the same pair.
+        DeviceCarrier::firstOrCreate(
             [
-                'id' => $deviceCarrier->id,
                 'device_id' => $deviceCarrier->device_id,
                 'carrier_id' => $deviceCarrier->carrier_id,
             ],
             [
                 'id' => $deviceCarrier->id,
-                'device_id' => $deviceCarrier->device_id,
-                'carrier_id' => $deviceCarrier->carrier_id,
             ]
         );
     }

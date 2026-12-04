@@ -1217,7 +1217,7 @@ class ListingController extends Controller
                         ->leftJoin('products', 'product_interface.product_id', '=', 'products.product_id');
 
                     if ($include_carrier || $generate_type_name == 'Carrier Group') {
-                        $query->leftJoin('device_carrier', 'device_carrier.device_id', '=', 'device.id');
+                        $this->joinDistinctDeviceCarriers($query);
                         $query->leftJoin('carrier', 'carrier.id', '=', 'device_carrier.carrier_id');
 
                         if ($carriers) {
@@ -1493,7 +1493,7 @@ class ListingController extends Controller
             $query->leftJoin('products', 'product_interface.product_id', '=', 'products.product_id');
 
             if ($include_carrier || $generate_type_name == 'Carrier Group') {
-                $query->leftJoin('device_carrier', 'device_carrier.device_id', '=', 'device.id');
+                $this->joinDistinctDeviceCarriers($query);
                 $query->leftJoin('carrier', 'carrier.id', '=', 'device_carrier.carrier_id');
                 $query->addSelect('carrier.name as carrier_name', 'carrier.id as carrier_id');
                 if ($carriers) {
@@ -1819,6 +1819,19 @@ class ListingController extends Controller
         return $newTitle;
     }
 
+    /**
+     * Join device_carrier as one row per (device_id, carrier_id). The table can hold
+     * several rows for the same pair (legacy sync inserted copies under legacy ids),
+     * and a plain join would return the device once per copy.
+     */
+    private function joinDistinctDeviceCarriers($query): void
+    {
+        $distinctDeviceCarriers = DB::table('device_carrier')->select('device_id', 'carrier_id')->distinct();
+        $query->leftJoinSub($distinctDeviceCarriers, 'device_carrier', function ($join) {
+            $join->on('device_carrier.device_id', '=', 'device.id');
+        });
+    }
+
     public function getDevicesFromRequest(Request $request, $product)
     {
         $device_type = $request->input('device_type');
@@ -1848,7 +1861,7 @@ class ListingController extends Controller
         $query->leftJoin('product_interface', 'product_interface.interface_id', '=', 'device_interface.interface_id');
 
         if ($include_carrier == 1 || strtolower($generate_type_name) == 'carrier group') {
-            $query->leftJoin('device_carrier', 'device_carrier.device_id', '=', 'device.id');
+            $this->joinDistinctDeviceCarriers($query);
             $query->leftJoin('carrier', 'carrier.id', '=', 'device_carrier.carrier_id');
             if ($carriers) {
                 $query->whereIn('device_carrier.carrier_id', $carriers);
@@ -4945,6 +4958,7 @@ class ListingController extends Controller
                                     if (isset($product_model) && is_array($product_model)) {
                                         //Log::info(' Models :: ' . count($product_model));
                                         $itemDetail = [];
+                                        $addedDeviceCarriers = [];
                                         foreach ($product_model as $k => $models) {
 
                                             if (!is_array($models) || empty($models)) continue;
@@ -4952,6 +4966,11 @@ class ListingController extends Controller
                                             foreach ($models as $j => $model) {
 
                                                 if (!$model) continue;
+
+                                                // one detail row per device + carrier, even if the posted models repeat a pair
+                                                $deviceCarrierKey = $model->id . '|' . ($model->carrier_id ?? '');
+                                                if (isset($addedDeviceCarriers[$deviceCarrierKey])) continue;
+                                                $addedDeviceCarriers[$deviceCarrierKey] = true;
                                                 //Log::info(' Model :: ' . json_encode($model));
 
                                                 /*if ($store_type != '') {
