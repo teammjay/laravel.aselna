@@ -1275,6 +1275,23 @@
                 formData.set('sdoc_enable', $('#sdoc_enable_element').is(':checked') ? 1 : 0);
             }
 
+            if(tabId == 12){
+                var selectedStoreType = $('#specification_store_type_id').val();
+                if (specificationLoadedFor === null || specificationLoadedFor !== selectedStoreType) {
+                    alert('Specifications are still loading for the selected store type. Please wait and try again.');
+                    return;
+                }
+                formData.set('specification_loaded_store_type_id', specificationLoadedFor);
+
+                var hasSpecification = $('#frmtab12 [name="specification[]"]').filter(function(){ return $(this).val(); }).length > 0;
+                if (!hasSpecification) {
+                    if (!confirm('This will remove ALL specifications for the selected store type. Continue?')) {
+                        return;
+                    }
+                    formData.set('confirm_clear', 1);
+                }
+            }
+
             if(tabId == 9){
 
                 let store_id = $('.store_row.active').data('id');
@@ -1307,6 +1324,10 @@
                     location.reload();
                 },
                 error: function(xhr) {
+                    if (tabId == 12 && xhr.responseJSON && xhr.responseJSON.message) {
+                        alert(xhr.responseJSON.message);
+                        return;
+                    }
                     if (xhr.status === 422) { // Validation error
                         var errors = xhr.responseJSON.errors;
 
@@ -1408,13 +1429,19 @@
 
         }
 
+        // Store type whose specification list is currently shown; null while loading or after a
+        // failed load, so Save can't submit one store type's rows under another.
+        var specificationLoadedFor = null;
+
         function loadSpecification(){
+            var requestedStoreType = $('#specification_store_type_id').val();
+            specificationLoadedFor = null;
 
             $.ajax({
                 url: "{{ route('catalog.getspecification') }}",
                 type: 'POST',
                 data: {
-                    store_type_id : $('#specification_store_type_id').val(),
+                    store_type_id : requestedStoreType,
                     product_id : '{{ $product->product_id }}',
                     category_id : $('#product_type').val(),
                 },
@@ -1422,8 +1449,13 @@
                     'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                 },
                 success: function (response) {
+                    // Ignore a late response for a store type the user has since switched away from
+                    if (requestedStoreType !== $('#specification_store_type_id').val()) {
+                        return;
+                    }
+                    $('#specification_list').html(response.html || '');
+                    specificationLoadedFor = requestedStoreType;
                     if(response.html){
-                        $('#specification_list').html(response.html);
                         $('.specification').select2();
                         $('.specification-select').select2();
                         $('.select2').on('select2:open', function () {

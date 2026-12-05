@@ -91,17 +91,28 @@ class ProductSpecificationsSyncJob implements ShouldQueue
                 });
 
 
-            ProductSpecification::orderBy('product_id')
-                ->where(function ($query) {
-                    $query->whereIn('store_type_id', $this->storetypes)
-                        ->orWhereNull('store_type_id');
-                })
-                ->groupBy('product_id', 'name')
-                ->select('name', 'product_id')
-                ->with('product')
-                ->chunk(1000, function ($specifications) {
-                    $this->checkAndDeleteSpecifications($specifications);
-                });
+            // Only clean up specs this job owns: names that are Fonus features. Marketplace
+            // specs entered in Aselna (e.g. Walmart's condition, has_written_warranty) are never
+            // Fonus features and must survive the sync. An empty feature map means Fonus returned
+            // nothing, so skip cleanup rather than treating every spec as orphaned.
+            $fonusFeatureNames = array_values(array_unique($this->features));
+
+            if (empty($this->featureMap) || empty($fonusFeatureNames)) {
+                Log::warning('Fonus Product Specifications: no features loaded, skipping cleanup');
+            } else {
+                ProductSpecification::orderBy('product_id')
+                    ->where(function ($query) {
+                        $query->whereIn('store_type_id', $this->storetypes)
+                            ->orWhereNull('store_type_id');
+                    })
+                    ->whereIn('name', $fonusFeatureNames)
+                    ->groupBy('product_id', 'name')
+                    ->select('name', 'product_id')
+                    ->with('product')
+                    ->chunk(1000, function ($specifications) {
+                        $this->checkAndDeleteSpecifications($specifications);
+                    });
+            }
 
             // Mark as completed when job finishes successfully
             $this->updateTrackingRecord([
@@ -183,7 +194,10 @@ class ProductSpecificationsSyncJob implements ShouldQueue
     {
         $deletionIds = [];
         foreach ($specifications as $specification) {
-            $productId = $specification->product->product_code;
+            $productId = $specification->product->product_code ?? null;
+            if (!$productId) {
+                continue; // Not a Fonus-mapped product; nothing to compare against
+            }
             $featureName = $specification->name;
 
             if (isset($this->featureMap[$productId]) && in_array($featureName, $this->featureMap[$productId])) {
