@@ -705,24 +705,30 @@ class ListingController extends Controller
             $query->whereIn('products.manufacturer_id', $request->manufacturer);
         }
 
-        // Filter by interface
-        if ($request->has('interface') && $request->interface != '') {
+        // Interface / device / device-series filters share the product_interface and
+        // device_interface joins; join each table at most once to avoid duplicate aliases.
+        $hasInterfaceFilter = $request->has('interface') && $request->interface != '';
+        $hasDeviceFilter = $request->has('device') && $request->device != '';
+        $hasDeviceSeriesFilter = $request->has('device_series') && $request->device_series != '';
+
+        if ($hasInterfaceFilter || $hasDeviceFilter || $hasDeviceSeriesFilter) {
             $query->leftJoin('product_interface', 'product_interface.product_id', '=', 'products.product_id');
+        }
+        if ($hasDeviceFilter || $hasDeviceSeriesFilter) {
+            $query->leftJoin('device_interface', 'device_interface.interface_id', '=', 'product_interface.interface_id');
+        }
+
+        // Filter by interface
+        if ($hasInterfaceFilter) {
             $query->whereIn('product_interface.interface_id', $request->interface);
         }
 
-        if ($request->has('device') && $request->device != '') {
-            if (!$request->has('interface') || $request->interface == '') {
-                $query->leftJoin('product_interface', 'product_interface.product_id', '=', 'products.product_id');
-            }
-            $query->leftJoin('device_interface', 'device_interface.interface_id', '=', 'product_interface.interface_id');
+        if ($hasDeviceFilter) {
             $query->whereIn('device_interface.device_id', $request->device);
         }
 
-        if ($request->has('device_series') && $request->device_series != '') {
-            $devices = DevicesLinkedDevice::select('device_id')->whereIn('device_series_id', $request->device_series)->get();
-            $query->leftJoin('product_interface', 'product_interface.product_id', '=', 'products.product_id');
-            $query->leftJoin('device_interface', 'device_interface.interface_id', '=', 'product_interface.interface_id');
+        if ($hasDeviceSeriesFilter) {
+            $devices = DevicesLinkedDevice::whereIn('device_series_id', $request->device_series)->pluck('device_id');
             $query->whereIn('device_interface.device_id', $devices);
         }
 
