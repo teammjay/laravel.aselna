@@ -249,10 +249,19 @@ class ProductSpecificationsSyncJobNew implements ShouldQueue
     {
         $deletionIds = [];
 
+        // Only clean up specs this job owns (Fonus feature names); marketplace specs entered
+        // in Aselna are never Fonus features. Skip entirely if Fonus returned nothing.
+        $fonusFeatureNames = array_values(array_unique($this->features));
+        if (empty($this->featureMap) || empty($fonusFeatureNames)) {
+            Log::warning('Fonus Product Specifications: no features loaded, skipping cleanup');
+            return;
+        }
+
         ProductSpecification::where(function ($query) {
                 $query->whereIn('store_type_id', $this->storetypes)
                     ->orWhereNull('store_type_id');
             })
+            ->whereIn('name', $fonusFeatureNames)
             ->select('id', 'name', 'product_id')
             ->with('product:id,product_code')
             ->chunkById(2000, function ($specifications) use (&$deletionIds) {
