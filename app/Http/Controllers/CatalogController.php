@@ -703,29 +703,70 @@ class CatalogController extends Controller
             }
         } elseif ($tabId == 12) {
 
-            try {
-                $data = [];
-                for ($i = 0; $i < count($request->specification ?? []); $i++) {
-                    $data[] = array(
-                        'id' => (string)Str::uuid(),
-                        'product_id' => $productId,
-                        'name' => $request->specification[$i],
-                        'value' => $request->specification_value[$i],
-                        'store_type_id' => $request->specification_store_type_id,
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                    );
+            $storeTypeId = $request->specification_store_type_id;
+
+            if (!$productId || !$storeTypeId || !StoreType::where('id', $storeTypeId)->exists()) {
+                return response()->json(['success' => false, 'message' => 'Select a valid store type before saving specifications.'], 422);
+            }
+
+            // The page loads the list for the chosen store type by AJAX. If the user switched
+            // store type and saved before it finished (or it failed), the form still holds the
+            // previous store type's rows; saving those would overwrite this store type's specs.
+            if ($request->filled('specification_loaded_store_type_id')
+                && $request->specification_loaded_store_type_id !== $storeTypeId) {
+                return response()->json(['success' => false, 'message' => 'Specifications are still loading for the selected store type. Please wait and try again.'], 422);
+            }
+
+            $names = $request->input('specification', []) ?? [];
+            $values = $request->input('specification_value', []) ?? [];
+
+            // Keyed by name so a duplicated row doesn't create two specs; blank names are dropped.
+            $rows = [];
+            foreach ($names as $i => $name) {
+                $name = trim((string)$name);
+                if ($name === '') {
+                    continue;
                 }
-                ProductSpecification::where(['product_id' => $productId, 'store_type_id' => $request->specification_store_type_id])->delete();
-                ProductSpecification::insert($data);
+                $value = $values[$i] ?? null;
+                $rows[$name] = [
+                    'id' => (string)Str::uuid(),
+                    'product_id' => $productId,
+                    'name' => $name,
+                    'value' => is_array($value) ? implode(',', $value) : $value,
+                    'store_type_id' => $storeTypeId,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
+
+            $tooLong = array_keys(array_filter($rows, fn($row) => mb_strlen((string)$row['value']) > 512));
+            if (!empty($tooLong)) {
+                return response()->json(['success' => false, 'message' => 'Value is longer than 512 characters for: ' . implode(', ', $tooLong) . '. Nothing was saved.'], 422);
+            }
+
+            // An empty submission would wipe every spec for this store type; only do that when
+            // the user explicitly confirmed it.
+            if (empty($rows) && !$request->boolean('confirm_clear')) {
+                return response()->json(['success' => false, 'message' => 'No specifications were submitted. Nothing was changed.'], 422);
+            }
+
+            try {
+                // Delete and re-insert atomically so a failed insert can't leave the product
+                // with no specifications for this store type.
+                DB::transaction(function () use ($productId, $storeTypeId, $rows) {
+                    ProductSpecification::where(['product_id' => $productId, 'store_type_id' => $storeTypeId])->delete();
+                    foreach (array_chunk(array_values($rows), 500) as $chunk) {
+                        ProductSpecification::insert($chunk);
+                    }
+                });
 
                 $this->updateProductUpdatedDate($productId);
 
                 return response()->json(['success' => true, 'message' => 'Data saved successfully!']);
 
             } catch (QueryException $e) {
-                // Handle the exception and show an error message
-                return response()->json(['errors' => $e->getMessage()]);
+                Log::error('Saving product specifications failed', ['product_id' => $productId, 'store_type_id' => $storeTypeId, 'error' => $e->getMessage()]);
+                return response()->json(['success' => false, 'message' => 'Saving specifications failed; existing specifications were kept. ' . $e->getMessage()], 500);
             }
         }
 
