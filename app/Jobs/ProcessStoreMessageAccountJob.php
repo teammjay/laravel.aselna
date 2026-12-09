@@ -712,15 +712,21 @@ class ProcessStoreMessageAccountJob implements ShouldQueue
         Log::info('Starting findRelatedOrder process', [
             'store_type' => $store_type,
             'email_from' => $email['from'] ?? 'N/A',
-            'email_subject' => $email['subject'] ?? 'N/A'
+            'email_subject' => $email['subject'] ?? 'N/A',
+            'store_id' => $this->store->id,
         ]);
+
+        // Only match orders belonging to the store whose mailbox is being processed:
+        // order numbers are not unique across stores (e.g. two Shopify stores can both have #1234).
+        $storeId = $this->store->id;
+        $orderQuery = fn () => Order::with('customer', 'orderOperation')->where('store_id', $storeId);
 
         // 1. Match by parsed Order ID (High-Confidence)
         if (!empty($email['parsedData']['order_id'])) {
             $order_id = html_entity_decode($email['parsedData']['order_id']);
             Log::info('Attempting to find order by parsed order_id', ['order_id' => $order_id]);
 
-            $order = Order::with('customer', 'orderOperation')->where('order_id', trim($order_id))->first();
+            $order = $orderQuery()->where('order_id', trim($order_id))->first();
             if ($order) {
                 Log::info('Order found by parsed order_id', [
                     'order_id' => $order->order_id,
@@ -735,7 +741,7 @@ class ProcessStoreMessageAccountJob implements ShouldQueue
         if (preg_match('/#(\d+)/', $text_to_search, $matches)) {
             Log::info('Found order/PO number pattern in email', ['number' => $matches[1]]);
 
-            $order = Order::with('customer', 'orderOperation')->where('purchase_order_id', $matches[1])->first();
+            $order = $orderQuery()->where('purchase_order_id', $matches[1])->first();
             if ($order) {
                 Log::info('Order found by purchase_order_id', [
                     'purchase_order_id' => $matches[1],
@@ -744,7 +750,7 @@ class ProcessStoreMessageAccountJob implements ShouldQueue
                 return $order;
             }
 
-            $order = Order::with('customer', 'orderOperation')->where('order_id', $matches[1])->first();
+            $order = $orderQuery()->where('order_id', $matches[1])->first();
             if ($order) {
                 Log::info('Order found by order_id from pattern', [
                     'order_id' => $matches[1]
@@ -758,7 +764,7 @@ class ProcessStoreMessageAccountJob implements ShouldQueue
         if (!empty($email['from'])) {
             Log::info('Attempting to find order by buyer email', ['email' => $email['from']]);
 
-            $order = Order::with('customer', 'orderOperation')
+            $order = $orderQuery()
                 ->where('buyer_email', trim($email['from']))
                 ->whereNotNull('purchase_order_id')
                 ->orderBy('order_date', 'desc')
@@ -778,7 +784,7 @@ class ProcessStoreMessageAccountJob implements ShouldQueue
         if (!empty($email['in_reply_to'])) {
             Log::info('Attempting to find order by buyer email', ['email' => $email['in_reply_to']]);
 
-            $order = Order::with('customer', 'orderOperation')
+            $order = $orderQuery()
                 ->where('buyer_email', trim($email['in_reply_to']))
                 ->whereNotNull('purchase_order_id')
                 ->orderBy('order_date', 'desc')
@@ -804,7 +810,7 @@ class ProcessStoreMessageAccountJob implements ShouldQueue
                 'last_name' => $lastName
             ]);
 
-            $query = Order::with('customer', 'orderOperation')
+            $query = $orderQuery()
                 ->where('buyer_first_name', 'like', '%' . $firstName . '%')
                 ->where('order_date', '>=', now()->subDays(90));
 
