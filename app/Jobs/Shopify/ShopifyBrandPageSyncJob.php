@@ -772,6 +772,7 @@ class ShopifyBrandPageSyncJob implements ShouldQueue
             if (!key_exists($productType->id, $productTypeMap)) continue;
             $page = StoreNavigationPage::where('store_id', $this->store_id)
                 ->where('page_type', WebStorePageType::PRODUCT_TYPE)
+                ->whereNotNull('url_path')
                 ->where('product_type_id', $productType->id)
                 ->first();
 
@@ -896,6 +897,7 @@ class ShopifyBrandPageSyncJob implements ShouldQueue
 
         $page = StoreNavigationPage::where('store_id', $this->store_id)
             ->where('page_type', WebStorePageType::PRODUCT_TYPE)
+            ->whereNotNull('url_path')
             ->where('product_type_id', $productType->id)
             ->first();
 
