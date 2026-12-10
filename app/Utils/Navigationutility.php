@@ -30,11 +30,15 @@ class Navigationutility
     {
         $finalLinkArray = [];
         $skipDevicePages = false;
+        $isNevaWireless = false;
         if ($store_id) {
             $store = Store::where('id', $store_id)->first();
             if ($store && $store->skip_device_pages == 1) {
                 $skipDevicePages = true;
             }
+            // NevaWireless only: device links read "<Device> Accessories" and category links "<Device> <Category>"
+            $isNevaWireless = $store && (str_contains(strtolower($store->name ?? ''), 'nevawireless')
+                || str_contains(strtolower($store->store_url ?? ''), 'nevawireless'));
         }
         switch ($page_type) {
             case WebStorePageType::ALL_PRODUCT_TYPES:
@@ -199,7 +203,7 @@ class Navigationutility
 
                     $finalLinkArray['popular_link'][] = [
                         'id' => $link->id,
-                        'title' => $link->device->name,
+                        'title' => $link->device->name . ($isNevaWireless ? ' Accessories' : ''),
                         'imageUrl' => $devicePage->store_image_url,
                         'url' => ($skipDevicePages ? "/collections/" : "/pages/") . $link->url_path,
                         'popular' => true
@@ -214,7 +218,7 @@ class Navigationutility
 
                     $finalLinkArray['other_link'][] = [
                         'id' => $link->id,
-                        'title' => $link->device->name,
+                        'title' => $link->device->name . ($isNevaWireless ? ' Accessories' : ''),
                         'imageUrl' => $devicePage->store_image_url,
                         'url' => ($skipDevicePages ? "/collections/" : "/pages/") . $link->url_path,
                         'popular' => false
@@ -285,7 +289,7 @@ class Navigationutility
                     }
                     $finalLinkArray['popular_link'][] = [
                         'id' => $link->id,
-                        'title' => $link->productType->name,
+                        'title' => ($isNevaWireless ? $device->name . ' ' : '') . $link->productType->name,
                         'imageUrl' => $link->store_image_url,
                         'url' => "/collections/" . $deviceCollectionPage->url_path . "/" . $link->url_path,
                         'popular' => true
