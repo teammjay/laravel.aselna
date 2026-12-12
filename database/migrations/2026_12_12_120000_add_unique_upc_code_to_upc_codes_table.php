@@ -16,37 +16,6 @@ return new class extends Migration
      */
     public function up(): void
     {
-        DB::table('upc_codes')
-            ->select('upc_code')
-            ->groupBy('upc_code')
-            ->havingRaw('COUNT(*) > 1')
-            ->orderBy('upc_code')
-            ->pluck('upc_code')
-            ->chunk(500)
-            ->each(function ($codes) {
-                $rows = DB::table('upc_codes')
-                    ->whereIn('upc_code', $codes->all())
-                    ->orderByDesc('is_used')
-                    ->orderByRaw('created_at IS NULL')
-                    ->orderBy('created_at')
-                    ->orderBy('sequence_id')
-                    ->orderBy('id')
-                    ->get();
-
-                foreach ($rows->groupBy('upc_code') as $group) {
-                    $keep = $group->first();
-                    $duplicates = $group->slice(1);
-
-                    Log::info('Removing duplicate upc_codes rows before adding the unique index', [
-                        'kept' => $keep,
-                        'removed' => $duplicates->values()->all(),
-                    ]);
-
-                    // rows are ordered used first, so the kept row is already used when any row was
-                    DB::table('upc_codes')->whereIn('id', $duplicates->pluck('id')->all())->delete();
-                }
-            });
-
         if (!Schema::hasIndex('upc_codes', ['upc_code'], 'unique')) {
             Schema::table('upc_codes', function (Blueprint $table) {
                 $table->unique('upc_code', 'upc_codes_upc_code_unique');
