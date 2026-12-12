@@ -1280,10 +1280,15 @@
                         var alert = false;
                         if(response.success){
                             $('#alertModal').find('.modal-header').removeClass('bg-danger').removeClass('bg-info');
-                            if(response.upc_cnt == 0 || response.upc_cnt < 1000){
+                            var upcCnt = parseInt(response.upc_cnt, 10) || 0;
+                            if(upcCnt < 100){
                                 $('#alertModal').find('.modal-header').addClass('bg-danger');
                                 $('#alertModalLabel').html('Alert');
-                                $('#alertModal').find('.modal-body').html(' - Upc code not available for selected store. Please generate upc code first!');
+                                if(upcCnt == 0){
+                                    $('#alertModal').find('.modal-body').html(' - Upc code not available for selected store. Please generate upc code first!');
+                                }else{
+                                    $('#alertModal').find('.modal-body').html(' - Low UPC codes for selected store. Remaining UPC count (<b>' + upcCnt + '</b>). Please generate more upc codes!');
+                                }
 
                                 $('#alertModal').modal('show');
                             }else {

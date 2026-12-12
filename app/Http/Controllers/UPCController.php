@@ -142,7 +142,7 @@ class UPCController extends Controller
         $duplicateMessage = 'A UPC generate with this company prefix, start product number and number of codes already exists.';
         $validatedData = $request->validate([
             'store' => 'required|exists:store,id',
-            'company_prefix' => ['required', function ($attribute, $value, $fail) use ($request) {
+            'company_prefix' => ['required', 'regex:/^\d{6,10}$/', function ($attribute, $value, $fail) use ($request) {
                 // a company prefix belongs to one store only
                 $otherStoreId = UpcGenerate::where('company_prefix', $value)->where('store', '!=', $request->input('store'))->value('store')
                     ?? UPCCodes::where('company_prefix', $value)->where('store', '!=', $request->input('store'))->value('store');
@@ -152,7 +152,19 @@ class UPCController extends Controller
                     $fail('Company prefix ' . $value . ' is already used by ' . $storeName . '.');
                 }
             }],
-            'product_number' => 'required|integer|min:0',
+            'product_number' => ['required', 'integer', 'min:0', function ($attribute, $value, $fail) use ($request) {
+                // product number is zero-padded to fill the 11 digits left after the prefix
+                $prefix = (string) $request->input('company_prefix');
+                if (!preg_match('/^\d{6,10}$/', $prefix)) {
+                    return;
+                }
+                $digits = 11 - strlen($prefix);
+                $max = (int) str_repeat('9', $digits);
+                $last = (int) $value + max((int) $request->input('number_of_codes'), 1) - 1;
+                if ($last > $max) {
+                    $fail("With a {$digits}-digit product number (prefix {$prefix}) the range must end at or below {$max}; this request would end at {$last}.");
+                }
+            }],
             'number_of_codes' => ['required', 'integer', 'min:1',
                 Rule::unique('upc_generates', 'number_of_codes')
                     ->where('company_prefix', $request->input('company_prefix'))
