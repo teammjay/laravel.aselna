@@ -44,6 +44,9 @@ class UPCGenerateJob implements ShouldQueue
             $number_of_codes = $upcData['number_of_codes'];
 
             $upcCodes = [];
+            // codes already made in this batch: the random padding digits can produce the same code
+            // from two different product numbers, and the DB check below cannot see unsaved codes
+            $generatedCodes = [];
             $numberCount = 0;
             $i = $product_number;
             while ($numberCount < $number_of_codes) {
@@ -62,12 +65,14 @@ class UPCGenerateJob implements ShouldQueue
                 }
                 $checkSum = $checkSum % 10;
                 $checkSum = $checkSum === 0 ? 0 : 10 - $checkSum;
-                if (UPCCodes::where('upc_code', $upcCodesExceptLastOne . $checkSum)->exists()) {
+                $code = $upcCodesExceptLastOne . $checkSum;
+                if (isset($generatedCodes[$code]) || UPCCodes::where('upc_code', $code)->exists()) {
                     $i++;
                     continue;
                 }
+                $generatedCodes[$code] = true;
                 $upcCodes[] = [
-                    'upc_code' => $upcCodesExceptLastOne . $checkSum,
+                    'upc_code' => $code,
                     'product_number' => $i
                 ];
                 $i++;
@@ -91,15 +96,29 @@ class UPCGenerateJob implements ShouldQueue
                 ];
             }
 
-            DB::transaction(function () use ($bulkData) {
-                $chunks = array_chunk($bulkData, 1000);
-                foreach ($chunks as $chunk) {
-                    UPCCodes::insert($chunk);
+            // upc_code is unique: a code another job saved after the check above is skipped, not an error
+            $inserted = DB::transaction(function () use ($bulkData) {
+                $inserted = 0;
+                foreach (array_chunk($bulkData, 1000) as $chunk) {
+                    $inserted += UPCCodes::insertOrIgnore($chunk);
                 }
+                return $inserted;
             });
+
+            $skipped = count($bulkData) - $inserted;
+            if ($skipped > 0) {
+                Log::warning('UPC Generate Job skipped codes that already exist', [
+                    'store' => $store,
+                    'company_prefix' => $company_prefix,
+                    'product_number' => $product_number,
+                    'requested' => $number_of_codes,
+                    'skipped' => $skipped,
+                ]);
+            }
 
             $this->updateTrackingRecord([
                 'status' => 'completed',
+                'output' => $skipped > 0 ? "Inserted {$inserted} codes, skipped {$skipped} that already exist" : null,
                 'finished_at' => now()
             ]);
         }catch (\Throwable $e) {
