@@ -43,17 +43,24 @@ class UPCGenerateJob implements ShouldQueue
             $product_number = $upcData['product_number'];
             $number_of_codes = $upcData['number_of_codes'];
 
+            // UPC-A = company prefix + product number left-padded with zeros to fill 11 digits + check digit
+            // e.g. prefix 869820 (6 digits) leaves 5 for the product number: 12 -> 00012, 234 -> 00234
+            $productNumberLength = 11 - strlen($company_prefix);
+            if ($productNumberLength < 1) {
+                throw new \InvalidArgumentException("Company prefix {$company_prefix} is too long for a 12-digit UPC");
+            }
+            $maxProductNumber = (int) str_repeat('9', $productNumberLength);
+
             $upcCodes = [];
-            // codes already made in this batch: the random padding digits can produce the same code
-            // from two different product numbers, and the DB check below cannot see unsaved codes
+            // codes already made in this batch; the DB check below cannot see unsaved codes
             $generatedCodes = [];
             $numberCount = 0;
-            $i = $product_number;
+            $i = (int) $product_number;
             while ($numberCount < $number_of_codes) {
-                $upcCodesExceptLastOne = $company_prefix . $i;
-                while (strlen($upcCodesExceptLastOne) < 11) {
-                    $upcCodesExceptLastOne = $upcCodesExceptLastOne . rand(0, 9); // Add a random digit at the beginning
+                if ($i > $maxProductNumber) {
+                    throw new \RuntimeException("Product numbers ran out at {$maxProductNumber} for prefix {$company_prefix}: generated {$numberCount} of {$number_of_codes} codes");
                 }
+                $upcCodesExceptLastOne = $company_prefix . str_pad((string) $i, $productNumberLength, '0', STR_PAD_LEFT);
                 // create check sum digit by this formula
                 // The digits in odd positions are: 8, 0, 1, 1, 0, 9, their sum is 19, multiplied by 3 it is 57;
                 //The digits in even positions (except the last one) are: 1, 0, 2, 1, 0, their sum is 4, added to the number above it is 61;
