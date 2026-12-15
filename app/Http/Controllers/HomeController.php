@@ -559,7 +559,7 @@ On Fri, 29 Aug 2025 at 23:36, phonil <phonil.ebay@gmail.com> wrote:
         $response = $connector->sendEmail('jayesh@mjailab.com','Test account to test','Test Message For Check',$previous,'CAB3Dxwe17ba=xxUSyLkmUMmGLkxSvwPKpHXt+H8oZ89xaWnfaA@mail.gmail.com');
         die;*/
             /*$store = Store::with('storeType')->where('id', '3fab8878-e036-58c7-db30-addd3058875c')->first();
-            $authService = new ShopifyAuthService($store->secret_key, $store->service_url);
+            $authService = ShopifyAuthService::forStore($store);
             $orderId = "gid://shopify/Order/6749583638833";
             $transactions = $authService->getTransactions($orderId);
             die;*/

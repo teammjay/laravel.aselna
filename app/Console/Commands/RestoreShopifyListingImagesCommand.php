@@ -94,7 +94,7 @@ class RestoreShopifyListingImagesCommand extends Command
 
         $syncJob = new ListingItemProductImageSyncJob($store->id);
         $productImages = $syncJob->resolveProductImages($missing);
-        $shopify = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $shopify = ShopifyAuthService::forStore($store);
 
         $rows = [];
         $toInsert = [];

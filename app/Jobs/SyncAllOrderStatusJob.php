@@ -116,7 +116,7 @@ class SyncAllOrderStatusJob implements ShouldQueue
         switch (strtolower($storeType)) {
             case 'shopify':
 
-                $shopifyService = new ShopifyAuthService($store->secret_key, $store->service_url);
+                $shopifyService = ShopifyAuthService::forStore($store);
                 $orderDetail = $shopifyService->getOrderDetail($order->order_id);
 
                 if (isset($orderDetail) && !empty($orderDetail)) {

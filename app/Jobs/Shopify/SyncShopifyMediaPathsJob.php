@@ -50,7 +50,7 @@ class SyncShopifyMediaPathsJob implements ShouldQueue
             return;
         }
 
-        $shopifyAuthService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $shopifyAuthService = ShopifyAuthService::forStore($store);
         $response = $shopifyAuthService->getProductImages($this->marketplaceProductId);
         $nodes = $response['data']['product']['media']['nodes'] ?? null;
 
