@@ -165,7 +165,7 @@ class ShopifyService implements MarketplaceServiceInterface
 
             //Log::info('Product Data: ' . json_encode($productNewData));
 
-            $shopifyAuthService = new ShopifyAuthService($store->secret_key, $store->service_url);
+            $shopifyAuthService = ShopifyAuthService::forStore($store);
             $response = $shopifyAuthService->saveProduct($productNewData);
 //             get handle and id from response and save in listing_item table
             //Log::info('Product: ' . json_encode($response));
@@ -280,7 +280,7 @@ class ShopifyService implements MarketplaceServiceInterface
             Log::info("Error in Shopify Orders : No Secret Key Found");
             return null;
         }
-        $this->authService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $this->authService = ShopifyAuthService::forStore($store);
         $response = $this->authService->getOrders($sync_start_date);
 
         return $response;
@@ -292,7 +292,7 @@ class ShopifyService implements MarketplaceServiceInterface
             Log::info("Error in Shopify Orders : No Secret Key Found");
             return null;
         }
-        $this->authService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $this->authService = ShopifyAuthService::forStore($store);
         $response = $this->authService->getLatestOrders();
 
         return $response;
@@ -319,7 +319,7 @@ class ShopifyService implements MarketplaceServiceInterface
     {
 
         $store = $listingInfo->store;
-        $this->authService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $this->authService = ShopifyAuthService::forStore($store);
 
         $listingItems = ListingItemLink::with('listingItem')->where('listing_id', $listingId)->cursor();
         $cnt = 0;
@@ -402,7 +402,7 @@ class ShopifyService implements MarketplaceServiceInterface
     public function submitPriceFeed($listingInfo, $feedInfo, $listingId)
     {
         $store = $listingInfo->store;
-        $this->authService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $this->authService = ShopifyAuthService::forStore($store);
 
         $listingItems = ListingItemLink::with('listingItem')->where('listing_id', $listingId)->cursor();
 
@@ -481,7 +481,7 @@ class ShopifyService implements MarketplaceServiceInterface
             Log::info("SHipment Detail : ". json_encode($shipmentDetail));
 
             $store = $shipmentDetail->store;
-            $this->authService = new ShopifyAuthService($store->secret_key, $store->service_url);
+            $this->authService = ShopifyAuthService::forStore($store);
             $orderId = "gid://shopify/Order/".$shipmentDetail->order->order_id;
             //$locationId = $this->authService->getLocationId();
             $forders_response = $this->authService->getFullfillmentOrders($orderId);
@@ -553,7 +553,7 @@ class ShopifyService implements MarketplaceServiceInterface
     public function updateTrackingNumber($orderOperation): array
     {
         $store = $orderOperation->store;
-        $this->authService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $this->authService = ShopifyAuthService::forStore($store);
         $orderId = "gid://shopify/Order/" . $orderOperation->order->order_id;
 
         $response = $this->authService->getOrderFulfillments($orderId);
@@ -595,7 +595,7 @@ class ShopifyService implements MarketplaceServiceInterface
         if($order_id) {
             Log::info("Order ID : ". $order_id);
 
-            $this->authService = new ShopifyAuthService($store->secret_key, $store->service_url);
+            $this->authService = ShopifyAuthService::forStore($store);
             $orderId = "gid://shopify/Order/".$order_id;
             $transactionData = $this->authService->getTransactions($orderId);
 

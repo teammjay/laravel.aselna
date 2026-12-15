@@ -161,7 +161,7 @@ class SyncShopifyDeviceSkuMetafieldsJob implements ShouldQueue, ShouldBeUnique, 
     private function syncStore(Store $store): array
     {
         $stats = ['checked' => 0, 'unchanged' => 0, 'pushed' => 0, 'failed' => 0, 'too_large' => 0];
-        $shopify = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $shopify = ShopifyAuthService::forStore($store);
 
         ListingItem::select('listing_item.id', 'listing_item.store_sku')
             ->join('store_product', 'store_product.id', '=', 'listing_item.store_product_id')

@@ -112,7 +112,7 @@ class FetchShopifyProductsJob implements ShouldQueue, StoreScopedJob
                         $after = $afterCursor ?? NULL;
                         $allProducts = [];
                         try {
-                            $shopifyAuth = new ShopifyAuthService($store->secret_key, $store->service_url);
+                            $shopifyAuth = ShopifyAuthService::forStore($store);
                             $response = $shopifyAuth->getProducts($after);
                             if (isset($response['data']['products'])) {
                                 $productsData = $response['data']['products'];
