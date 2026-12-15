@@ -276,8 +276,8 @@ class ShopifyService implements MarketplaceServiceInterface
 
     public function getOrders($store, $sync_start_date)
     {
-        if (!isset($store->secret_key)) {
-            Log::info("Error in Shopify Orders : No Secret Key Found");
+        if (!ShopifyAuthService::hasCredentials($store)) {
+            Log::info("Error in Shopify Orders : No credentials found (need user_id + access_key, or secret_key)");
             return null;
         }
         $this->authService = ShopifyAuthService::forStore($store);
@@ -288,8 +288,8 @@ class ShopifyService implements MarketplaceServiceInterface
 
     public function getLatestOrders($store)
     {
-        if (!isset($store->secret_key)) {
-            Log::info("Error in Shopify Orders : No Secret Key Found");
+        if (!ShopifyAuthService::hasCredentials($store)) {
+            Log::info("Error in Shopify Orders : No credentials found (need user_id + access_key, or secret_key)");
             return null;
         }
         $this->authService = ShopifyAuthService::forStore($store);
