@@ -500,7 +500,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
     public function createProduct($productData, $store)
     {
         $fileSystem = $store->fileSystem;
-        $shopifyAuthService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $shopifyAuthService = ShopifyAuthService::forStore($store);
         $product_id = $sku = $upcCode = NULL;
         $createdHandle = NULL;
 
@@ -622,7 +622,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
 
         Log::info('Product Data: ' . json_encode($productNewData));
 
-        $shopifyAuthService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $shopifyAuthService = ShopifyAuthService::forStore($store);
         $response = $shopifyAuthService->saveProduct($productNewData);
         Log::info('Product: ' . json_encode($response));
 
@@ -682,7 +682,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
         $fileSystem = $store->fileSystem;
         $storeProduct = StoreProduct::where('product_id', $productData->product_id)->where('store_id', $store->id)->first();
 
-        $shopifyAuthService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $shopifyAuthService = ShopifyAuthService::forStore($store);
         Log::info("Syncing Product SKU :: " . $productData->product_sku);
 
         $proDetail = ManageMarketplaceProduct::where('product_id', $productData->product_id)->where('store_id', $store->id)->where('upload_status', 'success')->first();
@@ -884,7 +884,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
         $listingItem = $this->addListingItem($productData, $store);
 
         if (isset($proDetail)) {
-            $shopifyAuthService = new ShopifyAuthService($store->secret_key, $store->service_url);
+            $shopifyAuthService = ShopifyAuthService::forStore($store);
             Log::info("Discontinuing Product SKU :: " . $productData->product_sku);
 
             $productUpdateData = [
@@ -936,7 +936,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
         $storeProduct = StoreProduct::where('product_id', $marketplaceProduct->product_id)->where('store_id', $store->id)->first();
         $listingItem = $storeProduct ? ListingItem::where('store_product_id', $storeProduct->id)->first() : null;
 
-        $shopifyAuthService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $shopifyAuthService = ShopifyAuthService::forStore($store);
 
         $productUpdateData = [
             'product' => [
@@ -1400,7 +1400,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
 
     public function getPublications(mixed $store): void
     {
-        $shopifyAuthService = new ShopifyAuthService($store->secret_key, $store->service_url);
+        $shopifyAuthService = ShopifyAuthService::forStore($store);
         $publications = $shopifyAuthService->getPublications();
 
         Log::info('Publications: ' . json_encode($publications));

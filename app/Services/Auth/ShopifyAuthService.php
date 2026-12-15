@@ -7,6 +7,7 @@ use App\Services\CriticalErrorService;
 use App\Utils\Navigationutility;
 use GuzzleHttp\Client;
 use GuzzleHttp\Psr7\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class ShopifyAuthService
@@ -16,11 +17,20 @@ class ShopifyAuthService
     protected $accessToken;
     protected $endpoint;
     protected $apiVersion;
+    protected $oauthClientId;
+    protected $oauthClientSecret;
 
-    public function __construct($clientSecret, $endpoint)
+    /**
+     * @param string|null $clientSecret      static Admin API token (store.secret_key), used when no OAuth app credentials are set
+     * @param string|null $oauthClientId     Shopify app client ID (store.user_id)
+     * @param string|null $oauthClientSecret Shopify app client secret (store.access_key)
+     */
+    public function __construct($clientSecret, $endpoint, $oauthClientId = null, $oauthClientSecret = null)
     {
         $this->client = new Client(['verify' => false]);
         $this->accessToken = $clientSecret;
+        $this->oauthClientId = $oauthClientId;
+        $this->oauthClientSecret = $oauthClientSecret;
         //$this->accessToken = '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';
         //$this->endpoint = env('SHOPIFY_API_ENDPOINT');
         $this->endpoint = $endpoint;
@@ -28,12 +38,117 @@ class ShopifyAuthService
         $this->apiVersion = '2025-01';
     }
 
+    /**
+     * Builds the service from a store: when the store has both user_id (client ID) and access_key
+     * (client secret), tokens come from the client-credentials grant; otherwise secret_key is used as-is.
+     */
+    public static function forStore($store): self
+    {
+        return new self($store->secret_key, $store->service_url, $store->user_id ?? null, $store->access_key ?? null);
+    }
+
+    protected function usesClientCredentials(): bool
+    {
+        return !empty($this->oauthClientId) && !empty($this->oauthClientSecret);
+    }
+
+    /**
+     * The token for the X-Shopify-Access-Token header. With client credentials, a cached token is
+     * reused until shortly before it expires, so the token endpoint is not hit on every API call.
+     * Falls back to the static secret_key token if the token request fails.
+     */
+    public function getAccessToken()
+    {
+        if (!$this->usesClientCredentials()) {
+            return $this->accessToken;
+        }
+
+        $cacheKey = $this->tokenCacheKey();
+        $cachedToken = Cache::get($cacheKey);
+        if (!empty($cachedToken)) {
+            return $cachedToken;
+        }
+
+        $data = $this->requestClientCredentialsToken();
+        $token = $data['access_token'] ?? null;
+        if (empty($token)) {
+            return $this->accessToken;
+        }
+
+        // Expire our copy a few minutes early so a token is never sent right at its expiry.
+        $expiresIn = (int) ($data['expires_in'] ?? 3600);
+        Cache::put($cacheKey, $token, max($expiresIn - 300, 60));
+
+        return $token;
+    }
+
+    /**
+     * Drops the cached client-credentials token so the next call requests a fresh one.
+     */
+    public function forgetAccessToken(): void
+    {
+        Cache::forget($this->tokenCacheKey());
+    }
+
+    private function tokenCacheKey(): string
+    {
+        return 'shopify_access_token:' . sha1($this->endpoint . '|' . $this->oauthClientId . '|' . $this->oauthClientSecret);
+    }
+
+    private function requestClientCredentialsToken(): ?array
+    {
+        try {
+            $res = $this->client->post(rtrim($this->endpoint, '/') . '/admin/oauth/access_token', [
+                'headers' => ['Accept' => 'application/json'],
+                'json' => [
+                    'client_id' => $this->oauthClientId,
+                    'client_secret' => $this->oauthClientSecret,
+                    'grant_type' => 'client_credentials',
+                ],
+            ]);
+
+            $data = json_decode($res->getBody(), true);
+            if (empty($data['access_token'])) {
+                CriticalErrorService::report('Shopify access token request returned no token - EndPoint: ' . $this->endpoint, [
+                    'marketplace' => 'Shopify',
+                    'reason' => 'Response without access_token',
+                    'method' => __METHOD__,
+                ]);
+                return null;
+            }
+
+            return $data;
+        } catch (\Throwable $e) {
+            Log::error('Shopify access token request failed: ' . $e->getMessage());
+
+            CriticalErrorService::report('Shopify access token request failed - EndPoint: ' . $this->endpoint, [
+                'marketplace' => 'Shopify',
+                'reason' => $e->getMessage(),
+                'method' => __METHOD__,
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * A 401 means the cached token was revoked or expired early; drop it so the next call refetches.
+     */
+    private function handleAuthFailure(\Throwable $e): void
+    {
+        if ($this->usesClientCredentials()
+            && $e instanceof \GuzzleHttp\Exception\ClientException
+            && $e->getResponse()->getStatusCode() === 401) {
+            $this->forgetAccessToken();
+        }
+    }
+
     public function makeGraphQLRequest($query, $variables = [], $apiVersion = null)
     {
         $headers = [
             'Content-Type' => 'application/json',
             'Accept' => 'application/json',
-            'X-Shopify-Access-Token' => $this->accessToken,
+            'X-Shopify-Access-Token' => $this->getAccessToken(),
         ];
 
         $bodyArray['query'] = $query;
@@ -60,6 +175,7 @@ class ShopifyAuthService
 
             return $result ?? null;
         } catch (\Throwable $e) {
+            $this->handleAuthFailure($e);
             Log::error('Error: ' . $e->getMessage());
 
             CriticalErrorService::report('Shopify Marketplace API failed - EndPoint: '.$this->endpoint, [
@@ -473,7 +589,7 @@ class ShopifyAuthService
         $headers = [
             'Content-Type' => 'application/json',
             'Accept' => 'application/json',
-            'X-Shopify-Access-Token' => $this->accessToken,
+            'X-Shopify-Access-Token' => $this->getAccessToken(),
         ];
 
         $payload = [

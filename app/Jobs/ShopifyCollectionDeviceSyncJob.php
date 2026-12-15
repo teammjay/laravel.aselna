@@ -197,7 +197,7 @@ class ShopifyCollectionDeviceSyncJob implements ShouldQueue
         $this->store = Store::find($this->storeID);
         Log::info('Store Details :: ' . json_encode($this->store));
 
-        $this->shopifyAuthService = new ShopifyAuthService($this->store->secret_key,$this->store->service_url);
+        $this->shopifyAuthService = ShopifyAuthService::forStore($this->store);
     }
 
     function generateShopifyHandle($title) {
