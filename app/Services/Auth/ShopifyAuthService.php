@@ -47,6 +47,16 @@ class ShopifyAuthService
         return new self($store->secret_key, $store->service_url, $store->user_id ?? null, $store->access_key ?? null);
     }
 
+    /**
+     * True when the store can call Shopify: either OAuth app credentials (user_id + access_key)
+     * or a static Admin API token (secret_key). Use this instead of checking secret_key alone,
+     * so stores that only have client credentials are not skipped.
+     */
+    public static function hasCredentials($store): bool
+    {
+        return (!empty($store->user_id) && !empty($store->access_key)) || !empty($store->secret_key);
+    }
+
     protected function usesClientCredentials(): bool
     {
         return !empty($this->oauthClientId) && !empty($this->oauthClientSecret);

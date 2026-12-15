@@ -25,6 +25,7 @@ use App\Models\ShippingCarrierService;
 use App\Models\ShippingPackage;
 use App\Models\ShippingServiceRule;
 use App\Models\Store;
+use App\Services\Auth\ShopifyAuthService;
 use App\Services\CriticalErrorService;
 use App\Services\Marketplace\Service\ShopifyService;
 use App\Utils\order\OrderUtility;
@@ -92,7 +93,7 @@ class FetchShopifyOrders implements ShouldQueue, StoreScopedJob
                 $tags = [];
                 foreach ($stores as $store) {
                     $this->trackCurrentStore($store, count($stores));
-                    if ($store->secret_key == '' || $store->service_url == '') {
+                    if (!ShopifyAuthService::hasCredentials($store) || $store->service_url == '') {
                         continue;
                     }
 
