@@ -40,6 +40,15 @@ class FonusCombinedSyncJob implements ShouldQueue
     }
 
     /**
+     * The Fonus sync jobs that write the same tables: the full sync and its products-only and devices-only parts.
+     */
+    public const FONUS_SYNC_JOBS = [
+        FonusCombinedSyncJob::class,
+        FonusProductsSyncJob::class,
+        FonusDevicesSyncJob::class,
+    ];
+
+    /**
      * Create a new job instance.
      */
     public function __construct()
@@ -48,14 +57,46 @@ class FonusCombinedSyncJob implements ShouldQueue
     }
 
     /**
+     * The short name of a Fonus sync job that is pending or processing, or null when none is.
+     */
+    public static function runningFonusSync(?string $except = null): ?string
+    {
+        foreach (self::FONUS_SYNC_JOBS as $class) {
+            if ($class !== $except && JobStatus::isJobRunning($class)) {
+                return class_basename($class);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The short name of a job a Fonus sync must not run alongside (the Shopify submit jobs or another
+     * Fonus sync), or null when none is running. $self is the calling job's class: its own tracking
+     * record is already pending, so it is left out.
+     */
+    public static function runningBlockingJob(string $self): ?string
+    {
+        foreach ([SubmitShopifyProductsJob::class, ShopifyOnlySyncJob::class] as $class) {
+            if (JobStatus::isJobRunning($class)) {
+                return class_basename($class);
+            }
+        }
+
+        return self::runningFonusSync($self);
+    }
+
+    /**
      * Execute the job.
      */
     public function handle(): void
     {
-        if (JobStatus::isJobRunning(SubmitShopifyProductsJob::class) || JobStatus::isJobRunning(ShopifyOnlySyncJob::class)) {
-            Log::info('Skipping FonusCombinedSyncJob: SubmitShopifyProductsJob or ShopifyOnlySyncJob is currently running.');
+        $blocking = self::runningBlockingJob(self::class);
+        if ($blocking) {
+            $message = "Skipping FonusCombinedSyncJob: {$blocking} is currently running.";
+            Log::info($message);
             $this->updateTrackingRecord([
-                'status' => 'failed', 'output' => 'Skipping FonusCombinedSyncJob: SubmitShopifyProductsJob or ShopifyOnlySyncJob is currently running.','started_at' => now(), 'finished_at' => now()
+                'status' => 'failed', 'output' => $message, 'started_at' => now(), 'finished_at' => now()
             ]);
             return;
         }

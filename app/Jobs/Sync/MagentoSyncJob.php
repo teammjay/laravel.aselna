@@ -37,10 +37,12 @@ class MagentoSyncJob implements ShouldQueue
      */
     public function handle(): void
     {
-        if (JobStatus::isJobRunning(FonusCombinedSyncJob::class)) {
-            Log::info('Skipping MagentoSyncJob: FonusCombinedSyncJob is currently running.');
+        $runningFonusSync = FonusCombinedSyncJob::runningFonusSync();
+        if ($runningFonusSync) {
+            $message = "Skipping MagentoSyncJob: {$runningFonusSync} is currently running.";
+            Log::info($message);
             $this->updateTrackingRecord([
-                'status' => 'failed', 'output' => 'Skipping MagentoSyncJob: FonusCombinedSyncJob is currently running.','started_at' => now(), 'finished_at' => now()
+                'status' => 'failed', 'output' => $message, 'started_at' => now(), 'finished_at' => now()
             ]);
             return;
         }
