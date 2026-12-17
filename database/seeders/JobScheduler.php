@@ -251,6 +251,18 @@ class JobScheduler extends Seeder
                 'class_name' => 'App\Jobs\Sync\FonusCombinedSyncJob',
             ],
             [
+                //FonusProductsSyncJob
+                'name' => 'Fonus Products Sync Job',
+                'description' => 'Sync only products from Fonus: colors, manufacturers, products, interfaces, categories, product interfaces, title keywords, product channels, images & specifications',
+                'class_name' => 'App\Jobs\Sync\FonusProductsSyncJob',
+            ],
+            [
+                //FonusDevicesSyncJob
+                'name' => 'Fonus Devices Sync Job',
+                'description' => 'Sync only devices from Fonus: manufacturers, carriers, interfaces, brands, device types, devices, device carriers, device interfaces & popular devices',
+                'class_name' => 'App\Jobs\Sync\FonusDevicesSyncJob',
+            ],
+            [
                 //OdemobileListingItemSyncJob
                 'name' => 'Odemobile Items Sync Job',
                 'description' => 'Sync items for uzid & odemobile & accessry choice from oydera',
