@@ -43,6 +43,7 @@ class OrderUtility
         $taxTotal = 0;
         $discountTotal = 0;
         $orderTotals = 0;
+        $grandTotal = 0;
         $order_date = date('Y-m-d H:i:s', $sorder['orderDate'] / 1000);
 
         $totalWeight = 0;
@@ -55,6 +56,10 @@ class OrderUtility
             }
             foreach ($line['charges']['charge'] as $charge) {
                 $amount = (float)$charge['chargeAmount']['amount'];
+
+                // Walmart nests tax inside each charge (charge.tax.taxAmount) rather than as a separate chargeType.
+                // Discounts come through as negative amounts, so a plain sum gives the buyer-paid total.
+                $grandTotal += $amount + (float)($charge['tax']['taxAmount']['amount'] ?? 0);
 
                 if ($charge['chargeType'] === 'PRODUCT') {
                     $itemTotal += $amount;
@@ -127,7 +132,7 @@ class OrderUtility
 
         $orderData = [
             //'order_date' => date('Y-m-d H:i:s', $sorder['orderDate'] / 1000),
-            //'order_total' => $orderTotals,
+            'order_total' => round($grandTotal, 2),
             'buyer_first_name' => $firstname,
             'buyer_last_name' => $lastname,
             //'buyer_email' => $sorder['customerEmailId'],
