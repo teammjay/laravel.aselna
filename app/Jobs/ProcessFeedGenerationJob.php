@@ -658,13 +658,20 @@ class ProcessFeedGenerationJob implements ShouldQueue
     }
 
     /**
-     * Shipping column value: 4.99 flat rate. OdeMobile only: free when the price is above 50.
+     * Shipping column value, from the store settings: free when the price is above "Free shipping
+     * amount", otherwise "Default shipping amount" (4.99 when that is empty). An empty or 0 free
+     * shipping amount means there is no free shipping threshold.
      */
     private function getShippingValue($price): string
     {
-        $isFree = $this->isOdeMobileStore() && is_numeric($price) && (float) $price > 50;
+        $amount = (float) ($this->storeDetail->default_shipping_amount ?? 4.99);
+        $freeAbove = round((float) $this->storeDetail->free_shipping_amount, 2);
 
-        return 'US::Standard:' . ($isFree ? '0.00' : '4.99') . ' USD';
+        if ($freeAbove > 0 && is_numeric($price) && round((float) $price, 2) > $freeAbove) {
+            $amount = 0;
+        }
+
+        return 'US::Standard:' . number_format($amount, 2, '.', '') . ' USD';
     }
 
     private function isNevaWirelessStore()
