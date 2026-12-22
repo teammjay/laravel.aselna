@@ -657,6 +657,16 @@ class ProcessFeedGenerationJob implements ShouldQueue
         return str_contains(strtolower($this->storeDetail->name ?? ''), 'odemobile');
     }
 
+    /**
+     * Shipping column value: 4.99 flat rate. OdeMobile only: free when the price is above 50.
+     */
+    private function getShippingValue($price): string
+    {
+        $isFree = $this->isOdeMobileStore() && is_numeric($price) && (float) $price > 50;
+
+        return 'US::Standard:' . ($isFree ? '0.00' : '4.99') . ' USD';
+    }
+
     private function isNevaWirelessStore()
     {
         return str_contains(strtolower($this->storeDetail->name ?? ''), 'nevawireless')
@@ -1377,7 +1387,7 @@ class ProcessFeedGenerationJob implements ShouldQueue
                                         '',
                                         (isset($itemDetail->product->color->name)) ? $itemDetail->product->color->name : '',
                                         (isset($itemDetail->product->size->value)) ? $itemDetail->product->size->value . ' ' . $itemDetail->product->size->value_unit : '',
-                                        'US::Standard:4.99 USD',
+                                        $this->getShippingValue($product_price),
                                         (isset($images) && count($images) > 0) ? implode(',', $images) : '',
                                         (isset($listitem->qunatity)) ? $listitem->qunatity : 1000,
                                         'return_policy_days: "30"',
@@ -1449,7 +1459,7 @@ class ProcessFeedGenerationJob implements ShouldQueue
             '',                                    // age_group
             '',                                    // material
             '',                                    // pattern
-            'US::Standard:4.99 USD',
+            $this->getShippingValue($v['price']),
             '',                                    // shipping_weight
             '',                                    // offer_disclaimer
             '',                                    // offer_disclaimer_url
