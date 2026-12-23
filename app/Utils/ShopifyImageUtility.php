@@ -2,6 +2,7 @@
 
 namespace App\Utils;
 
+use App\Models\GenerateProductImage;
 use App\Models\ProductImageAlternative;
 use App\Models\ProductImages;
 use App\Models\Store;
@@ -81,6 +82,27 @@ class ShopifyImageUtility
         }
 
         return $alternates->values()->get($n - 1);
+    }
+
+    /**
+     * The generated image rows a store pushes for a product: per product image, the original or the
+     * alternate the store's product_alt_image_number selects. Main image first.
+     */
+    public static function generatedImagesFor(Store $store, $productId): Collection
+    {
+        $generatedImages = collect();
+
+        foreach (ProductImages::where('product_id', $productId)->get() as $productImage) {
+            $generatedImage = GenerateProductImage::where('product_image_id', $productImage->id)
+                ->where('alt_product_image_id', self::resolveAltImageId($productImage, $store))
+                ->first();
+
+            if (isset($generatedImage)) {
+                $generatedImages->push($generatedImage);
+            }
+        }
+
+        return $generatedImages->sortByDesc('main_image')->values();
     }
 
     public static function flushCache(): void

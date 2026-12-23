@@ -410,19 +410,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
      */
     private function generatedImagesFor($store, $productId)
     {
-        $generatedImages = collect();
-
-        foreach (ProductImages::where('product_id', $productId)->get() as $productImage) {
-            $generatedImage = GenerateProductImage::where('product_image_id', $productImage->id)
-                ->where('alt_product_image_id', ShopifyImageUtility::resolveAltImageId($productImage, $store))
-                ->first();
-
-            if (isset($generatedImage)) {
-                $generatedImages->push($generatedImage);
-            }
-        }
-
-        return $generatedImages->sortByDesc('main_image')->values();
+        return ShopifyImageUtility::generatedImagesFor($store, $productId);
     }
 
     /**
@@ -642,7 +630,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
             $locationId = $shopifyAuthService->getLocationId();
 
             $this->handleMediaImages($response['data']['productSet']['product'], $listingItem, $store);
-            $this->dispatchMediaPathSync($listingItem, $store, $productId);
+            $this->dispatchMediaPathSync($listingItem, $store, $productId, $productData->product_id);
 
             $storeProduct->update([
                 'last_synch_date_time' => date('Y-m-d H:i:s')
@@ -854,7 +842,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
             // store selects (its product_alt_image_number alternate or the original).
             $this->updateChangedImages($shopifyAuthService, $proDetail->marketplace_product_id, $productData, $listingItem, $store);
 
-            $this->dispatchMediaPathSync($listingItem, $store, $proDetail->marketplace_product_id);
+            $this->dispatchMediaPathSync($listingItem, $store, $proDetail->marketplace_product_id, $productData->product_id);
 
 
             $storeProduct->update([
@@ -1201,16 +1189,22 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
 
     /**
      * Shopify processes media asynchronously, so images pushed in this run usually have no URL yet.
-     * Queue a delayed job to fill in the paths once Shopify is done.
+     * The media may also be absent from the mutation response, leaving no row at all. Queue a delayed
+     * job to add the missing rows and fill in the paths once Shopify is done.
      */
-    private function dispatchMediaPathSync($listingItem, $store, $marketplaceProductId): void
+    private function dispatchMediaPathSync($listingItem, $store, $marketplaceProductId, $productId): void
     {
         $hasMissingPaths = ListingItemProductImage::where('listing_item_id', $listingItem->id)
             ->whereNull('path')
             ->whereNotNull('reference_id')
             ->exists();
 
-        if ($hasMissingPaths) {
+        $hasMissingRows = $this->generatedImagesFor($store, $productId)
+            ->pluck('product_image_id')
+            ->diff(ListingItemProductImage::where('listing_item_id', $listingItem->id)->pluck('product_image_id'))
+            ->isNotEmpty();
+
+        if ($hasMissingPaths || $hasMissingRows) {
             SyncShopifyMediaPathsJob::dispatch($listingItem->id, $store->id, $marketplaceProductId)->delay(now()->addSeconds(30));
         }
     }
