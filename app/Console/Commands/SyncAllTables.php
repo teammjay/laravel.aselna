@@ -64,6 +64,7 @@ use App\Jobs\SendNotificationEmailSyncFailJob;
 use App\Jobs\SendNotificationOrderSyncFailJob;
 use App\Jobs\Oydera\ShippingCarrierJob;
 use App\Jobs\Shopify\SyncShopifyItems;
+use App\Jobs\Shopify\SyncShopifyMediaPathsJob;
 use App\Jobs\ShopifyCollectionDeviceSyncJob;
 use App\Jobs\ShopifyCollectionSyncJob;
 use App\Jobs\ShopifyDuplicateStoreProductsJob;
@@ -164,7 +165,7 @@ class SyncAllTables extends Command
 //            ListingItemProductImageSyncJob::dispatch();
 //            StoreTypeListingSyncJob::dispatch(),
 //            ListingFeedSyncJob::dispatch(),
-            UPCSyncJob::dispatch();
+//            UPCSyncJob::dispatch();
 //            LogisticCentreSyncJob::dispatch(),
 //            ProductImagesSyncJob::dispatch();
 //            ProductAlternativeImagesSyncJob::dispatch();
@@ -245,6 +246,8 @@ class SyncAllTables extends Command
 //        ShopifyOnlySyncJob::dispatch();
 //        OdemobileListingItemSyncJob::dispatch();
 //        ProductAlternativeImagesSyncJob::dispatch();
+
+        SyncShopifyMediaPathsJob::dispatch();
 
         $transactionIds = [
 ////            '9400150105798006163885',
