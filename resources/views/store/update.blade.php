@@ -250,6 +250,7 @@
                                             <option value="2" {{ ($store->sku_generation_type == 2) ? 'selected' : '' }}>Hash ID</option>
                                             <option value="3" {{ ($store->sku_generation_type == 3) ? 'selected' : '' }}>Product Code With Hash ID</option>
                                             <option value="4" {{ ($store->sku_generation_type == 4) ? 'selected' : '' }}>Product Code</option>
+                                            <option value="5" {{ ($store->sku_generation_type == 5) ? 'selected' : '' }}>Product Code Instead of Bin (New Products Only)</option>
                                         </select>
                                     </div>
                                 </div>

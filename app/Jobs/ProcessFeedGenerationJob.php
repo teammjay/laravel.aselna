@@ -32,6 +32,7 @@ use App\Models\StoreTypeManufaturerLink;
 use App\Models\UPCCodes;
 use App\Services\CriticalErrorService;
 use App\Utils\FileUtility;
+use App\Utils\ProductSkuUtility;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -400,6 +401,7 @@ class ProcessFeedGenerationJob implements ShouldQueue
                 case 4:
                     $sku = StoreTypeListing::generateUniqueAlphabeticSku($product_code, 6);
                     break;
+                case ProductSkuUtility::TYPE_PRODUCT_CODE:
                 case 'default':
                     $sku = StoreTypeListing::generateUniqueAlphabeticSku($product_code, 6);
                     break;
@@ -1284,7 +1286,11 @@ class ProcessFeedGenerationJob implements ShouldQueue
 
                                 if (!$item_detail) {
                                     Log::info('Inserting new listing item detail for listing item ID: ' . $listitem->id . ' and device ID: ' . $device->id);
-                                    $item_detail = $this->insertListingItemDetail($product_code, $listitem, $device);
+                                    // device SKUs follow the listing SKU: product code for new products, bin for the rest
+                                    $skuPrefix = ProductSkuUtility::isProductCodeSku($listitem->sku, $itemDetail->product)
+                                        ? $itemDetail->product->product_code
+                                        : $product_code;
+                                    $item_detail = $this->insertListingItemDetail($skuPrefix, $listitem, $device);
                                 }
 
                                 // same device_id, so reuse the loaded device (with brand) instead of lazy loading it per row
