@@ -207,11 +207,6 @@ class ProcessFeedGenerationJob implements ShouldQueue
                     break;
             }
 
-            // OdeMobile only: extra last column carrying the product's sub category
-            if ($this->isOdeMobileStore()) {
-                $this->columns[] = 'custom_label_5';
-            }
-
             $this->current_file_index = 1;
             $this->directory = public_path($this->feedFolder . '/' . $this->store_id);
             // ensure directory exists
@@ -1329,6 +1324,11 @@ class ProcessFeedGenerationJob implements ShouldQueue
                                     $custom_label_2 = $main_product_type;
                                 }
 
+                                // OdeMobile only: custom_label_2 carries the sub category (e.g. Armband)
+                                if ($this->isOdeMobileStore()) {
+                                    $custom_label_2 = $sub_product_type;
+                                }
+
                                 // item group id logic
                                 //$itemGroupId = $item_detail->sku . '-' . $device->code;
                                 $itemGroupId = $listitem->sku . '-' . $device->code;
@@ -1405,11 +1405,6 @@ class ProcessFeedGenerationJob implements ShouldQueue
                                         (isset($itemDetail->product->product_sku)) ? $itemDetail->product->product_sku : '',
                                         $prodDetail
                                     ];
-                                }
-
-                                // OdeMobile only: custom_label_5 (last column) carries the sub category
-                                if ($this->isOdeMobileStore()) {
-                                    $row[] = $sub_product_type;
                                 }
 
                                 fputcsv($this->fileHandle, $row);
