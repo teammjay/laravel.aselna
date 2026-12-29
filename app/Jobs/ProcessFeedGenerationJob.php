@@ -649,9 +649,16 @@ class ProcessFeedGenerationJob implements ShouldQueue
         return $path[2] ?? '';
     }
 
-    private function isOdeMobileStore()
+    /**
+     * Stores whose feed sends the product's sub category in custom_label_2. Spaces are ignored,
+     * the Google store is named "Accessory Choice".
+     */
+    private function usesSubCategoryLabel(): bool
     {
-        return str_contains(strtolower($this->storeDetail->name ?? ''), 'odemobile');
+        return \Illuminate\Support\Str::contains(
+            str_replace(' ', '', strtolower($this->storeDetail->name ?? '')),
+            ['odemobile', 'accessorychoice', 'uzid']
+        );
     }
 
     /**
@@ -1330,8 +1337,8 @@ class ProcessFeedGenerationJob implements ShouldQueue
                                     $custom_label_2 = $main_product_type;
                                 }
 
-                                // OdeMobile only: custom_label_2 carries the sub category (e.g. Armband)
-                                if ($this->isOdeMobileStore()) {
+                                // OdeMobile, AccessoryChoice and UZID: custom_label_2 carries the sub category (e.g. Armband)
+                                if ($this->usesSubCategoryLabel()) {
                                     $custom_label_2 = $sub_product_type;
                                 }
 
