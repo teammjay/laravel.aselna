@@ -338,7 +338,10 @@ class EndicialabelService
         $request = $body->addChild('GetPostageLabel', null, 'www.envmgr.com/LabelService');
         $labelRequest = $request->addChild('LabelRequest');
 
-//        $labelRequest->addChild('Test', 'YES');
+        // Outside production ask Endicia for a sample label, so no postage is charged.
+        if (!app()->environment('production')) {
+            $labelRequest->addAttribute('Test', 'YES');
+        }
         if($shipmentDetails['MailpieceShape'] == 'Letter') {
             $labelRequest->addAttribute('LabelType', 'DestinationConfirm');
         }
