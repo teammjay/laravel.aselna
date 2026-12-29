@@ -23,6 +23,7 @@ use App\Services\Marketplace\Service\ShopifyService;
 use App\Services\Marketplace\Service\TemuService;
 use App\Services\Marketplace\Service\WalmartService;
 use App\Utils\EndicialabelService;
+use App\Utils\ProductSkuUtility;
 use App\Utils\shipment\ShipmentDocumentsCreator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -441,8 +442,8 @@ class OrderOperationUtility
             if (isset($item->sku) && $item->sku != '') {
                 // If there is a hyphen, split it and take the first part
                 if (strpos($item->sku, '-') !== false) {
-                    $parts = explode('-', $item->sku);
-                    $code = $parts[0];
+                    // product code SKUs print the product's bin
+                    $code = ProductSkuUtility::binFromSku($item->sku, $product);
                 } else {
                     // If there's no hyphen, just use the whole item SKU
                     $code = $item->sku;

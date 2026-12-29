@@ -31,6 +31,7 @@ use App\Services\Marketplace\Service\ShopifyService;
 use App\Services\Marketplace\Service\TemuService;
 use App\Services\Marketplace\Service\WalmartService;
 use App\Utils\order\OrderOperationUtility;
+use App\Utils\ProductSkuUtility;
 use App\Utils\shipment\ShipmentDocumentsCreator;
 use Illuminate\Http\Request;
 use App\Helpers\QueryFilters;
@@ -150,7 +151,11 @@ class OrdersController extends Controller
         // Filter by product code
         if ($request->has('product_code') && $request->product_code != '') {
             $query->whereHas('orderItem', function ($q) use ($request) {
-                $q->where('sku', 'like', '%' . $request->product_code . '%');
+                $q->where(function ($q) use ($request) {
+                    $q->where('sku', 'like', '%' . $request->product_code . '%')
+                        // product code SKUs do not contain the bin
+                        ->orWhereHas('product', fn ($p) => $p->where('product_sku', 'like', '%' . $request->product_code . '%'));
+                });
             });
         }
 
@@ -650,7 +655,7 @@ class OrdersController extends Controller
                                 } else {
                                     $product_code = isset($parts[0]) ? $parts[0] : '';
                                 }
-                                $product_detail = Catalog::where('product_sku', $product_code)->first();
+                                $product_detail = ProductSkuUtility::findByProductCodeSku($data['sku']) ?? Catalog::where('product_sku', $product_code)->first();
 
                                 $orderItemData = [
                                     'title' => $data['product-name'],
@@ -821,7 +826,7 @@ class OrdersController extends Controller
                             } else {
                                 $product_code = isset($parts[0]) ? $parts[0] : '';
                             }
-                            $product_detail = Catalog::where('product_sku', $product_code)->first();
+                            $product_detail = ProductSkuUtility::findByProductCodeSku($data['sku']) ?? Catalog::where('product_sku', $product_code)->first();
 
                             $orderItemData = [
                                 'title' => $data['product-name'],

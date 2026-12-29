@@ -42,6 +42,7 @@ use App\Models\StoreTypeListing;
 use App\Models\UPCCodes;
 use App\Services\Generator\TitleGenerator;
 use App\Utils\ListingUtility;
+use App\Utils\ProductSkuUtility;
 use App\Utils\Spintax;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
@@ -4855,6 +4856,12 @@ class ListingController extends Controller
                         /* fetch all sku for all product code for listing*/
                         $jobs = [];
                         foreach ($product_titles as $key => $product) {
+
+                            // new products: SKUs start with the product code instead of the bin
+                            $skuProduct = StoreProduct::with('product')->find($store_product_ids[$key])?->product;
+                            if ($skuProduct && ProductSkuUtility::usesProductCode($skuProduct, $store_detail)) {
+                                $product_codes[$key] = $skuProduct->product_code;
+                            }
 
                             $skus = ListingItem::Where('sku', 'like', "{$product_codes[$key]}-%")->whereNotIn('status', [3])->pluck('sku')->toArray();
 

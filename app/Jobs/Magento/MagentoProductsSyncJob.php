@@ -19,6 +19,7 @@ use App\Models\ProductType;
 use App\Models\Store;
 use App\Models\StoreProduct;
 use App\Models\StoreTypeListing;
+use App\Utils\ProductSkuUtility;
 use App\Models\ListingItemProductImage;
 use App\Services\CriticalErrorService;
 use App\Services\Marketplace\Service\MagentoService;
@@ -180,7 +181,7 @@ class MagentoProductsSyncJob implements ShouldQueue, StoreScopedJob
         if (isset($listingItem->sku) && !empty($listingItem->sku)) {
             $sku = $listingItem->sku;
         } else {
-            $sku = StoreTypeListing::generateUniqueAlphabeticSku($productData->product_sku, 6);
+            $sku = StoreTypeListing::generateUniqueAlphabeticSku(ProductSkuUtility::listingPrefix($productData, $store), 6);
             $listingItem->update(['sku' => $sku]);
         }
 

@@ -17,6 +17,7 @@ use App\Models\OrderOperation;
 use App\Models\OrderOperationItem;
 use App\Models\OrderSynchronization;
 use App\Models\ShippingPackage;
+use App\Utils\ProductSkuUtility;
 use Illuminate\Support\Facades\Log;
 
 class OrderUtility
@@ -50,7 +51,7 @@ class OrderUtility
         foreach ($sorder['orderLines']['orderLine'] as $line) {
             $itemTotal = 0;
             $sku = preg_split('/[_-]/', $line['item']['sku'])[0];
-            $catalog = Catalog::where('product_sku', $sku)->first();
+            $catalog = ProductSkuUtility::findByProductCodeSku($line['item']['sku']) ?? Catalog::where('product_sku', $sku)->first();
             if ($catalog) {
                 $totalWeight += $catalog->product_weight;
             }
@@ -234,7 +235,7 @@ class OrderUtility
                         if($item['item']['sku'] !='') {
                             $sku = preg_split('/[_-]/', $item['item']['sku'])[0];
                             Log::info("Item SKU :: " . json_encode($sku));
-                            $catalog = Catalog::where('product_sku', $sku)->first();
+                            $catalog = ProductSkuUtility::findByProductCodeSku($item['item']['sku']) ?? Catalog::where('product_sku', $sku)->first();
                             Log::info("Catalog Found :: " . json_encode($catalog));
                         }
 
@@ -559,7 +560,7 @@ class OrderUtility
                     if($item['sku'] !='') {
                         $sku = preg_split('/[_-]/', $item['sku'])[0];
                         Log::info("Item SKU :: " . json_encode($sku));
-                        $catalog = Catalog::where('product_sku', $sku)->first();
+                        $catalog = ProductSkuUtility::findByProductCodeSku($item['sku']) ?? Catalog::where('product_sku', $sku)->first();
                         Log::info("Catalog Found :: " . json_encode($catalog));
                     }
 
@@ -813,7 +814,7 @@ class OrderUtility
                         if ($productSku != '') {
                             $sku = preg_split('/[_-]/', $productSku)[0];
                             Log::info("Item SKU :: " . json_encode($sku));
-                            $catalog = Catalog::where('product_sku', $sku)->first();
+                            $catalog = ProductSkuUtility::findByProductCodeSku($productSku) ?? Catalog::where('product_sku', $sku)->first();
                             Log::info("Catalog Found :: " . json_encode($catalog));
                         }
 
