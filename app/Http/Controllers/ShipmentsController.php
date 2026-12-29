@@ -24,6 +24,7 @@ use App\Models\ShippingPackage;
 use App\Models\ShippingPackageShippingCarrierPackageLink;
 use App\Models\Store;
 use App\Utils\order\OrderOperationUtility;
+use App\Utils\ProductSkuUtility;
 use App\Services\Marketplace\Service\ShopifyService;
 use Google\Service\ShoppingContent\OrderCancellation;
 use Illuminate\Http\Request;
@@ -67,7 +68,7 @@ class ShipmentsController extends Controller
             'order.customer',
             'order.customerAddress',
             'order.orderItem',
-            'order.orderItem.product:product_id,product_sku,product_weight,shipping_package_id,product_image_url',
+            'order.orderItem.product:product_id,product_code,product_sku,product_weight,shipping_package_id,product_image_url',
             'order.orderItem.product.image',
             'carrierService:id,name,shipping_carrier_id',
             'carrierService.ShippingCarrier:id,name',
@@ -76,7 +77,7 @@ class ShipmentsController extends Controller
             'shippingPackage:id,name',
             'operationItem:id,order_operation_id,order_item_id,sku,quantity',
             'operationItem.orderItem:id,product_id,quantity,sku',
-            'operationItem.orderItem.product:product_id,product_sku,product_weight,shipping_package_id,product_image_url',
+            'operationItem.orderItem.product:product_id,product_code,product_sku,product_weight,shipping_package_id,product_image_url',
             'operationItem.orderItem.product.image',
             'mergedOperations:id,merged_with,sync_message'
         ])->select('order_operation.*', 'order_operation.id as oid');
@@ -207,8 +208,7 @@ class ShipmentsController extends Controller
                         }
 
                         if($opitem->sku != '') {
-                            $parts = explode('-', $opitem->sku);
-                            $product_code = isset($parts[0]) ? $parts[0] : '';
+                            $product_code = ProductSkuUtility::binFromSku($opitem->sku, $oitem->product ?? null);
                             if (strtolower($product_code) === 'p20') {
                                 // hold for later
                                 $p20Items[] = [
@@ -403,7 +403,7 @@ class ShipmentsController extends Controller
             'order.customer',
             'order.customerAddress',
             'order.orderItem',
-            'order.orderItem.product:product_id,product_sku,product_weight,shipping_package_id,product_image_url',
+            'order.orderItem.product:product_id,product_code,product_sku,product_weight,shipping_package_id,product_image_url',
             'order.orderItem.product.image',
             'carrierService:id,name,shipping_carrier_id',
             'carrierService.ShippingCarrier:id,name',
@@ -412,7 +412,7 @@ class ShipmentsController extends Controller
             'shippingPackage:id,name',
             'operationItem:id,order_operation_id,order_item_id,sku,quantity',
             'operationItem.orderItem:id,product_id,quantity,sku',
-            'operationItem.orderItem.product:product_id,product_sku,product_weight,shipping_package_id,product_image_url',
+            'operationItem.orderItem.product:product_id,product_code,product_sku,product_weight,shipping_package_id,product_image_url',
             'operationItem.orderItem.product.image',
             'mergedOperations:id,merged_with,sync_message'
         ])->select('order_operation.*', 'order_operation.id as oid');
@@ -565,8 +565,7 @@ class ShipmentsController extends Controller
                         $image .= '</div>';
 
                         if($opitem->sku != '') {
-                            $parts = explode('-', $opitem->sku);
-                            $product_code = isset($parts[0]) ? $parts[0] : '';
+                            $product_code = ProductSkuUtility::binFromSku($opitem->sku, $oitem->product ?? null);
                             //$product_detail = Catalog::where('product_sku', $product_code)->first();
                             $code .= $product_code . ' x ' . $opitem->quantity . PHP_EOL;
                             $onlycode .= $product_code . '<br>';
@@ -811,12 +810,12 @@ class ShipmentsController extends Controller
             $items = $shipmentDetail->operationItem;
 
             $normalItems = $items->filter(function ($item) {
-                $sku = explode('-', $item->sku)[0] ?? '';
+                $sku = ProductSkuUtility::binFromSku($item->sku, $item->orderItem->product ?? null);
                 return strtolower($sku) !== 'p20';
             });
 
             $p20Items = $items->filter(function ($item) {
-                $sku = explode('-', $item->sku)[0] ?? '';
+                $sku = ProductSkuUtility::binFromSku($item->sku, $item->orderItem->product ?? null);
                 return strtolower($sku) === 'p20';
             });
 
@@ -1368,12 +1367,13 @@ class ShipmentsController extends Controller
                         $orderOperationItem = OrderOperationItem::findOrFail($id);
                         $orderOperationItem->update($itemData);
 
-                        $sku = preg_split('/[_-]/', $skus[$key])[0];
+                        $newSkuProduct = ProductSkuUtility::findByProductCodeSku($skus[$key]);
+                        $sku = $newSkuProduct->product_sku ?? preg_split('/[_-]/', $skus[$key])[0];
                         $updateRecord['items'][] = [
                             'sku' => $sku,
                             'quantity' => $quantities[$key],
                         ];
-                        $catalog = Catalog::where('product_sku', $sku)->where('product_status','active')->first();
+                        $catalog = $newSkuProduct ?? Catalog::where('product_sku', $sku)->where('product_status','active')->first();
                         if($catalog) {
                             $order_item_id = $orderOperationItem->order_item_id;
                             $order_item = OrderItem::findOrFail($order_item_id);

@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Log;
 use App\Jobs\Concerns\TrackableJob;
 use App\Jobs\Concerns\ScopesToStores;
 use App\Jobs\Contracts\StoreScopedJob;
+use App\Utils\ProductSkuUtility;
 
 class FetchShopifyProductsJob implements ShouldQueue, StoreScopedJob
 {
@@ -242,10 +243,11 @@ class FetchShopifyProductsJob implements ShouldQueue, StoreScopedJob
                     }
                      else {
                         $skuPart = explode('-', $sku);
-                        $product_code = $skuPart[0];
+                        $newSkuProduct = ProductSkuUtility::findByProductCodeSku($sku);
+                        $product_code = $newSkuProduct->product_sku ?? $skuPart[0];
                         if ($product_code) {
                             Log::info('Processing Product Code: ' . $product_code . ' for Store: ' . $store->name);
-                            $productDetails = Catalog::whereLike('product_sku', $product_code)->get();
+                            $productDetails = $newSkuProduct ? collect([$newSkuProduct]) : Catalog::whereLike('product_sku', $product_code)->get();
                             if( count($productDetails) > 1) {
                                 Log::warning('Multiple products found for SKU: ' . $product_code . ' in Store: ' . $store->name);
                                 foreach ($productDetails as $detail) {

@@ -27,6 +27,7 @@ use App\Jobs\Shopify\SyncShopifyMediaPathsJob;
 use App\Services\Auth\ShopifyAuthService;
 use App\Services\CriticalErrorService;
 use App\Utils\ShopifyImageUtility;
+use App\Utils\ProductSkuUtility;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -506,7 +507,7 @@ class SubmitShopifyProductsJob implements ShouldQueue, StoreScopedJob
             $sku = $listingItem->sku;
             $createdHandle = $listingItem->store_url;
         } else {
-            $sku = StoreTypeListing::generateUniqueAlphabeticSku($productData->product_sku, 6);
+            $sku = StoreTypeListing::generateUniqueAlphabeticSku(ProductSkuUtility::listingPrefix($productData, $store), 6);
             $listingItem->update(['sku' => $sku]);
         }
 
