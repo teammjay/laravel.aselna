@@ -812,7 +812,7 @@
                                                         <img src="{{ asset('storage/product_additional_images/'. $images->imageObj->name) }}" alt="{{ $images->image }}" width="70" height="70">
                                                     @endif
                                                 </td>
-                                                <td>{{ $images->sort_order }}</td>
+                                                <td class="alt-image-order">{{ $images->display_order }}</td>
                                                 <td><button type="button" class="btn btn-danger delete-alt-btn" data-id="{{ $images->id }}"> <i class="fas fa-fw fa-trash"></i></button></td>
                                             </tr>
                                         @endforeach
@@ -2211,7 +2211,9 @@
                         },
                         success: function (response) {
                             if (response.success) {
-                                //alert("Order updated successfully!");
+                                $("#sortable-alt-table tbody tr").each(function (index, element) {
+                                    $(element).find('.alt-image-order').text(index + 1);
+                                });
                             }
                         }
                     });

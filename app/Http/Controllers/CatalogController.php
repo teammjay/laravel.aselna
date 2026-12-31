@@ -361,7 +361,7 @@ class CatalogController extends Controller
         $searchTerms = ProductSearchTerm::where('product_id', $pro_id)->orderBy('sort_order')->get();
         $titleKeywords = ProductTitleKeyword::where('product_id', $pro_id)->orderBy('priority')->get();
         $productImages = ProductImages::where('product_id', $pro_id)->get();
-        $productAltImages = ProductImageAlternative::where('product_id', $pro_id)->get();
+        $productAltImages = ProductImageAlternative::with('imageObj')->where('product_id', $pro_id)->inDisplayOrder()->get();
         $productTags = ProductTags::pluck('name')->values()->all();
         $stores = Store::with('storeType')->where('store_status','<>',0)->get();
 
@@ -468,7 +468,7 @@ class CatalogController extends Controller
         $searchTerms = ProductSearchTerm::where('product_id', $id)->orderBy('sort_order')->get();
         $titleKeywords = ProductTitleKeyword::where('product_id', $id)->orderBy('priority')->get();
         $productImages = ProductImages::where('product_id', $id)->orderBy('sort_order', 'asc')->get();
-        $productAltImages = ProductImageAlternative::where('product_id', $id)->orderBy('sort_order', 'asc')->get();
+        $productAltImages = ProductImageAlternative::with('imageObj')->where('product_id', $id)->inDisplayOrder()->get();
         $productTags = ProductTags::pluck('name')->values()->all();
         $stores = Store::with('storeType')->where('store_status','<>',0)->get();
 
