@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Constants\FeedFilePrefix;
 use App\Constants\FeedStatus;
+use App\Constants\ListingStatus;
 use App\Constants\WebStorePageType;
 use App\Exceptions\UpcNotAvailableException;
 use App\Helpers\ErrorLogger;
@@ -173,6 +174,7 @@ class ProcessFeedGenerationJob implements ShouldQueue
             $query->whereIn('products.product_type', $ceaProductTypes);
             $query->whereNull('products.parent_id');
             $query->where('product_status', '=', 'active');
+            $query->where('store_product.active', 1);
 
             // !empty(): a saved template stores an unused filter as [], and [] != '' is true, which
             // filtered on an empty list and gave a feed with no products.
@@ -1175,7 +1177,9 @@ class ProcessFeedGenerationJob implements ShouldQueue
 
                 $prodDetail = $this->generateProductDetail($itemDetail->product_id, $this->store_type_detail->id);
 
-                $query = ListingItem::where('store_product_id', $itemDetail->id);
+                // suspended and deleted listing items stay out of the feed, with all their device rows
+                $query = ListingItem::where('store_product_id', $itemDetail->id)
+                    ->where('status', ListingStatus::Active);
                 $listingItems = $query->get();
 
                 if ($listingItems) {

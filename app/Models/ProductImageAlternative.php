@@ -42,4 +42,21 @@ class ProductImageAlternative extends Model
     {
         return $this->belongsTo(SysFile::class, 'image');
     }
+
+    /**
+     * Number shown on the product screen: the order set by dragging, else the version_number.
+     * Synced alternates have no sort_order (null or 0), only a version_number.
+     */
+    public function getDisplayOrderAttribute()
+    {
+        return $this->sort_order ?: $this->version_number;
+    }
+
+    /** Sort by the same number display_order shows. */
+    public function scopeInDisplayOrder($query)
+    {
+        return $query->orderByRaw('COALESCE(NULLIF(sort_order, 0), version_number)')
+            ->orderBy('version_number')
+            ->orderBy('id');
+    }
 }
